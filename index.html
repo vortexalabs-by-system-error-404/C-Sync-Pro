@@ -1,0 +1,2902 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>C-SYNC PRO — LIVE STAGE & 3D AUDIO-VISUAL ENGINE</title>
+    <style>
+        * { box-sizing: border-box; scrollbar-width: thin; scrollbar-color: #00ffcc #080b14; }
+        body {
+            margin: 0; overflow: hidden; background: #03040a;
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            color: #fff; user-select: none; touch-action: none;
+        }
+        canvas {
+            position: fixed; inset: 0; width: 100vw; height: 100vh;
+            display: block;
+        }
+        #glCanvas { z-index: 1; pointer-events: none; }
+        #canvas { z-index: 2; cursor: grab; }
+        #canvas:active { cursor: grabbing; }
+
+        /* Racks & Navigation Tabs */
+        #leftRack, #rightRack {
+            position: fixed; top: 12px; z-index: 10;
+            background: rgba(8, 11, 20, 0.86); padding: 13px;
+            border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.12);
+            backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+            max-height: calc(100vh - 24px); overflow-y: auto;
+            box-shadow: 0 20px 60px rgba(0, 0, 0, 0.9);
+            transition: opacity 0.22s ease, transform 0.22s ease;
+        }
+        #leftRack { left: 12px; width: 334px; border-top: 2px solid #00ffcc; }
+        #rightRack { right: 12px; width: 306px; border-top: 2px solid #ff2a85; }
+        .hidden-ui { opacity: 0; pointer-events: none; transform: translateY(-8px); }
+
+        .header {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 8px; border-bottom: 1px solid rgba(255,255,255,0.09); padding-bottom: 7px;
+        }
+        h3 { margin: 0; font-size: 12px; color: #00ffcc; letter-spacing: 1.4px; text-transform: uppercase; }
+        .badge {
+            font-size: 10px; background: rgba(0,255,204,0.12); color: #7affea;
+            padding: 2px 6px; border-radius: 5px; font-family: monospace; border: 1px solid rgba(0,255,204,0.22);
+        }
+        .badge.beat-flash {
+            background: rgba(255, 42, 133, 0.45); border-color: #ff2a85; color: #fff;
+        }
+        .gpu-bar {
+            font-size: 9.5px; color: #9ec5ff; background: rgba(0, 140, 255, 0.12);
+            border: 1px solid rgba(0, 140, 255, 0.28); padding: 5px 8px; border-radius: 6px;
+            margin-bottom: 8px; font-family: monospace; white-space: nowrap;
+            overflow: hidden; text-overflow: ellipsis;
+        }
+
+        /* Tab Bar */
+        .tab-bar {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px;
+            margin-bottom: 8px; background: rgba(0,0,0,0.35); padding: 3px; border-radius: 8px;
+        }
+        .tab-bar.two-col { grid-template-columns: repeat(2, 1fr); }
+        .tab-btn {
+            background: transparent; border: 1px solid transparent; color: #8c96b0;
+            font-size: 9.5px; padding: 5px 3px; border-radius: 6px; font-weight: 700;
+            letter-spacing: 0.6px; text-transform: uppercase;
+        }
+        .tab-btn.active {
+            background: rgba(0, 255, 204, 0.18); border-color: rgba(0, 255, 204, 0.45); color: #00ffcc;
+        }
+        #rightRack .tab-btn.active {
+            background: rgba(255, 42, 133, 0.22); border-color: rgba(255, 42, 133, 0.55); color: #ff8ec2;
+        }
+        .tab-pane { display: none; }
+        .tab-pane.active { display: block; }
+
+        .section-title {
+            font-size: 10px; color: #8c96b0; text-transform: uppercase;
+            letter-spacing: 1.1px; margin: 10px 0 6px 0; font-weight: 700;
+            display: flex; justify-content: space-between; align-items: center;
+        }
+
+        input[type="file"], select, input[type="text"] {
+            width: 100%; background: rgba(255,255,255,0.06); color: #fff;
+            border: 1px solid rgba(255,255,255,0.14); padding: 6px 8px;
+            border-radius: 7px; font-size: 11px; margin-bottom: 6px; outline: none;
+        }
+        input[type="file"]:focus, select:focus, input[type="text"]:focus { border-color: #00ffcc; }
+        select option { background: #090c16; color: #fff; }
+        audio { width: 100%; height: 30px; display: none; margin-bottom: 6px; border-radius: 6px; }
+        #status {
+            font-size: 10.5px; color: #5efce8; margin: 0 0 7px 0;
+            white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+
+        #playlistBox {
+            display: none; max-height: 88px; overflow-y: auto;
+            background: rgba(0, 0, 0, 0.38); border: 1px solid rgba(255,255,255,0.08);
+            border-radius: 7px; padding: 4px; margin-bottom: 6px;
+        }
+        .track-item {
+            font-size: 10.5px; padding: 4px 6px; border-radius: 5px; cursor: pointer;
+            color: #b7c2d9; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+        }
+        .track-item:hover { background: rgba(0,255,204,0.12); color: #fff; }
+        .track-item.active { background: rgba(0,255,204,0.22); color: #00ffcc; font-weight: 700; }
+
+        .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 5px; }
+        .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 5px; }
+        .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+        .grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+
+        button {
+            background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.13);
+            color: #eef2ff; padding: 6px 4px; border-radius: 7px; font-size: 10.5px;
+            cursor: pointer; font-weight: 600; transition: 0.15s ease; text-align: center;
+        }
+        button:hover { background: rgba(0,255,204,0.16); border-color: rgba(0,255,204,0.6); color: #9effef; }
+        button.active {
+            background: rgba(255,42,133,0.28); border-color: #ff2a85; color: #ffb3d4;
+            box-shadow: 0 0 12px rgba(255,42,133,0.35);
+        }
+        button.cyan-active.active {
+            background: rgba(0,255,204,0.24); border-color: #00ffcc; color: #00ffcc;
+            box-shadow: 0 0 12px rgba(0,255,204,0.3);
+        }
+        button.gfx-btn { font-size: 9.5px; padding: 5px 2px; }
+        button.gfx-btn.active {
+            background: rgba(0, 255, 204, 0.25); border-color: #00ffcc; color: #00ffcc;
+            box-shadow: 0 0 10px rgba(0, 255, 204, 0.3);
+        }
+        button.gfx-btn[data-gfx="extreme"].active {
+            background: rgba(255, 60, 0, 0.32); border-color: #ff5500; color: #ffaa80;
+            box-shadow: 0 0 12px rgba(255, 85, 0, 0.45);
+        }
+        button.direct-vdj {
+            width: 100%; margin-bottom: 6px; padding: 7px; font-size: 10.5px;
+            background: linear-gradient(135deg, rgba(0,210,255,0.22), rgba(0,255,170,0.16));
+            border-color: rgba(0,230,255,0.55); color: #b8f7ff;
+        }
+        button.direct-vdj.active {
+            background: linear-gradient(135deg, rgba(0,255,170,0.32), rgba(0,180,255,0.3));
+            border-color: #00ffcc; color: #fff;
+        }
+        button.projector-btn {
+            width: 100%; margin-bottom: 6px; padding: 8px; font-size: 11px;
+            background: linear-gradient(135deg, rgba(255,42,133,0.28), rgba(140,40,255,0.25));
+            border-color: rgba(255,42,133,0.65); color: #ffd1e6;
+        }
+        button.projector-btn.active {
+            background: linear-gradient(135deg, rgba(0,255,170,0.32), rgba(0,210,255,0.28));
+            border-color: #00ffcc; color: #fff;
+        }
+        button.pad {
+            height: 36px; font-size: 9.5px; display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+        }
+        button.rec { border-color: rgba(255,70,70,0.5); color: #ff8585; }
+        button.rec.active { background: #ff2e4c; color: #fff; border-color: #ff2e4c; animation: blink 1s infinite; }
+        @keyframes blink { 50% { opacity: 0.55; } }
+
+        /* MIDI Learn Highlight */
+        body.midi-learning [data-midi-id] {
+            outline: 1px dashed rgba(255, 200, 0, 0.65);
+            outline-offset: 2px;
+        }
+        [data-midi-id].midi-armed {
+            outline: 2px solid #ffcc00 !important;
+            box-shadow: 0 0 14px rgba(255, 204, 0, 0.7) !important;
+        }
+
+        .slider-row {
+            display: flex; justify-content: space-between; align-items: center;
+            font-size: 10.5px; margin: 5px 0; color: #c4cde0;
+        }
+        input[type="range"] { width: 148px; accent-color: #00ffcc; cursor: pointer; height: 4px; }
+
+        /* Crossfader Styling */
+        .xfader-box {
+            background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px; padding: 7px 9px; margin: 6px 0;
+        }
+        .xfader-labels {
+            display: flex; justify-content: space-between; font-size: 9.5px;
+            font-weight: 700; color: #8c96b0; margin-bottom: 4px;
+        }
+        .xfader-labels span:first-child { color: #00ffcc; }
+        .xfader-labels span:last-child { color: #ff2a85; }
+        #abCrossfader { width: 100%; accent-color: #ff2a85; height: 6px; }
+
+        .eq-box {
+            display: flex; justify-content: space-between;
+            background: rgba(0,0,0,0.35); padding: 8px; border-radius: 9px;
+            border: 1px solid rgba(255,255,255,0.08);
+        }
+        .eq-band { display: flex; flex-direction: column; align-items: center; font-size: 9px; color: #9aa5be; }
+        .eq-band input[type="range"] {
+            writing-mode: vertical-lr; direction: rtl; width: 16px; height: 50px; margin-bottom: 4px;
+        }
+
+        #showUiBtn {
+            position: fixed; top: 12px; left: 12px; z-index: 11; display: none; padding: 8px 14px;
+            background: rgba(9, 12, 22, 0.88); border-color: rgba(0,255,204,0.45);
+        }
+
+        /* Performance Monitor HUD */
+        #perfHud {
+            position: fixed; bottom: 12px; right: 12px; z-index: 12;
+            background: rgba(6, 9, 18, 0.82); border: 1px solid rgba(0, 255, 204, 0.3);
+            border-radius: 8px; padding: 6px 10px; font-family: monospace; font-size: 10.5px;
+            color: #7affea; backdrop-filter: blur(10px); pointer-events: none;
+            display: flex; gap: 10px; align-items: center;
+        }
+        #perfHud.hidden { display: none; }
+        .perf-dot { width: 7px; height: 7px; border-radius: 50%; background: #00ffcc; box-shadow: 0 0 8px #00ffcc; }
+
+        /* Custom Tooltip */
+        #vjTooltip {
+            position: fixed; z-index: 999; pointer-events: none; opacity: 0;
+            background: rgba(8, 12, 24, 0.96); color: #e6f7ff;
+            border: 1px solid rgba(0, 255, 204, 0.5); border-radius: 7px;
+            padding: 6px 9px; font-size: 10.5px; max-width: 230px; line-height: 1.35;
+            box-shadow: 0 10px 28px rgba(0,0,0,0.85); transition: opacity 0.14s ease;
+        }
+
+        #watermark {
+            position: fixed; bottom: 10px; left: 50%; transform: translateX(-50%);
+            z-index: 8; font-size: 10px; letter-spacing: 2.2px; text-transform: uppercase;
+            color: rgba(255, 255, 255, 0.42); background: rgba(6, 9, 18, 0.45);
+            border: 1px solid rgba(255, 255, 255, 0.08); padding: 3px 12px;
+            border-radius: 20px; backdrop-filter: blur(6px); pointer-events: none; font-weight: 600;
+        }
+        #watermark span { color: rgba(0, 255, 204, 0.7); }
+
+        .brand-lockup{display:flex;align-items:center;gap:9px}.brand-mark{width:34px;height:34px;filter:drop-shadow(0 0 8px rgba(0,255,204,.45))}
+        .brand-sub{font-size:7px;letter-spacing:.85px;color:#91a6bd;margin-top:2px}.brand-byline{font-size:8px;color:#73839c;letter-spacing:1.2px;text-transform:uppercase;margin:-3px 0 8px 43px}
+        .danger-control{border-color:#ff365f!important;color:#ff8ba2!important;background:linear-gradient(135deg,rgba(255,40,80,.28),rgba(120,0,30,.25))!important;font-weight:900}
+        .panic-control{border-color:#ff9d35!important;color:#ffd08a!important;background:rgba(255,130,30,.12)!important;font-weight:900}
+        .primary-control{background:linear-gradient(110deg,#00a88b,#315bdb)!important;border-color:#00ffcc!important;color:white!important}
+        .dmx-readout,.stem-readout{font:9px/1.5 monospace;color:#8df8e4;background:#020711;border:1px solid rgba(0,255,204,.2);border-radius:6px;padding:7px;word-break:break-word}
+        .pro-modal{position:fixed;inset:0;z-index:1000;background:rgba(1,3,10,.82);backdrop-filter:blur(16px);display:none;align-items:center;justify-content:center;padding:18px}
+        .pro-modal.open{display:flex}.pro-dialog{width:min(900px,96vw);max-height:90vh;overflow:auto;background:#080d1b;border:1px solid rgba(0,255,204,.38);border-radius:16px;padding:16px;box-shadow:0 25px 90px #000}
+        .modal-head{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #1d2a3d;padding-bottom:12px;margin-bottom:12px}
+        .modal-head strong{display:block;color:#00ffcc;letter-spacing:1.5px;font-size:13px}.modal-head small{display:block;color:#8492ad;font-size:10px;margin-top:4px}
+        .modal-close{font-size:17px;padding:5px 10px}.pro-dialog textarea{width:100%;height:min(55vh,500px);resize:vertical;background:#030712;color:#bafced;border:1px solid #21465a;border-radius:9px;padding:13px;font:12px/1.5 ui-monospace,Consolas,monospace;tab-size:4;outline:none;white-space:pre}
+        .modal-actions{display:flex;align-items:center;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}.modal-actions span{margin-right:auto;color:#8492ad;font-size:10px}
+        .help-grid{display:grid;grid-template-columns:1fr 1.5fr;gap:14px}.help-grid section{background:#050a15;border:1px solid #1c2c42;border-radius:10px;padding:12px}.help-grid h4{color:#ff68aa;font-size:10px;letter-spacing:1.4px;margin:0 0 10px}.help-grid p{font-size:11px;line-height:1.55;color:#c4cee0;margin:7px 0}
+        kbd{display:inline-block;min-width:25px;text-align:center;background:#182238;border:1px solid #40516d;border-radius:4px;padding:2px 5px;color:#00ffcc;font:10px monospace}
+        @media(max-width:760px){.help-grid{grid-template-columns:1fr}.pro-modal{padding:7px}.pro-dialog{padding:11px}}
+
+        .csync-addon{margin-top:9px;padding:9px;border:1px solid rgba(0,255,204,.2);border-radius:9px;background:rgba(2,8,18,.72)}
+        .csync-addon h4{margin:0 0 7px;color:#00ffcc;font-size:10px;letter-spacing:1.2px;text-transform:uppercase}
+        .csync-addon .addon-row{display:flex;gap:6px;margin:5px 0;align-items:center}
+        .csync-addon .addon-row>*{min-width:0;flex:1}
+        .csync-addon small{display:block;color:#91a6bb;font-size:9px;line-height:1.4;margin-top:5px}
+        .csync-addon input[type=text],.csync-addon select{width:100%;min-width:0;background:#050b17;color:#e8f5ff;border:1px solid #29425a;border-radius:5px;padding:6px;font-size:10px}
+    </style>
+</head>
+<body>
+    <button id="showUiBtn">Show C-SYNC PRO Studio (H)</button>
+    <div id="vjTooltip"></div>
+
+    <div id="perfHud">
+        <span class="perf-dot" id="perfDot"></span>
+        <span id="hudFps">FPS: 60</span>
+        <span id="hudGpu">GPU: 4.2ms (25%)</span>
+        <span id="hudMem">VRAM: OK</span>
+    </div>
+
+    <!-- ================= LEFT RACK ================= -->
+    <div id="leftRack">
+        <div class="header">
+            <div class="brand-lockup">
+                <svg class="brand-mark" viewBox="0 0 48 48" aria-label="C-SYNC PRO logo" role="img">
+                    <defs><linearGradient id="csGrad" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#00ffcc"/><stop offset="1" stop-color="#a855f7"/></linearGradient></defs>
+                    <path d="M24 3 43 14v20L24 45 5 34V14Z" fill="none" stroke="url(#csGrad)" stroke-width="2.4"/>
+                    <path d="M31 15a13 13 0 1 0 0 18M34 18h-8m8 12h-8" fill="none" stroke="#00ffcc" stroke-width="3" stroke-linecap="round"/>
+                    <path d="M24 9v30M9 24h30" stroke="#a855f7" stroke-opacity=".45"/>
+                </svg>
+                <div><h3>C-SYNC PRO</h3><div class="brand-sub">LIVE STAGE &amp; 3D AUDIO-VISUAL ENGINE</div></div>
+            </div>
+            <div>
+                <span class="badge" id="bpmBadge">120 BPM</span>
+                <span class="badge" id="fpsBadge">60 FPS</span>
+            </div>
+        </div>
+
+        <div class="brand-byline">by VORTEXALABS by System Error 404</div>
+        <div class="gpu-bar" id="gpuInfo">WebGL2: Initializing Hardware GPU...</div>
+
+        <div class="tab-bar" data-rack="left">
+            <button class="tab-btn active" data-tab="left-audio">Audio & BPM</button>
+            <button class="tab-btn" data-tab="left-scene">3D & Particles</button>
+            <button class="tab-btn" data-tab="left-media">Media & Logo</button>
+        </div>
+
+        <!-- TAB 1: AUDIO & BPM -->
+        <div class="tab-pane active" id="left-audio">
+            <button id="directVdjBtn" class="direct-vdj" data-tip="Captures internal desktop/VirtualDJ/Spotify audio directly via browser screen/tab audio sharing. Tick 'Share system audio' in the popup.">Direct VDJ / System Audio (No App)</button>
+            <input type="file" id="audioFile" accept="audio/*" multiple data-tip="Load one or multiple local MP3/WAV/FLAC tracks into the built-in deck." />
+            <div id="playlistBox"></div>
+            <p id="status">Select audio files or capture System/VDJ sound</p>
+            <audio id="player" controls></audio>
+
+            <div class="grid-3" style="margin-bottom:6px;">
+                <button id="prevBtn">Prev</button>
+                <button id="shuffleBtn">Shuffle: OFF</button>
+                <button id="nextBtn">Next</button>
+            </div>
+
+            <div class="grid-3" style="margin-bottom:6px;">
+                <button id="micBtn" data-tip="Use external microphone or DJ mixer line-in for live venue sound reactivity.">Live Mic</button>
+                <button id="tapBpmBtn" class="cyan-active" data-tip="Tap rhythmically 4+ times to manually lock the master BPM clock and shader beat sync.">TAP TEMPO</button>
+                <button id="toneBtn" data-tip="Generates a 55Hz sub-bass test synth to preview visuals without external audio.">Test Synth</button>
+            </div>
+
+            <div class="slider-row">
+                <span>Detected Song BPM:</span>
+                <input type="range" id="bpmSlider" data-midi-id="bpmSlider" min="65" max="195" step="1" value="120" data-tip="Fine-tune the detected song tempo manually.">
+            </div>
+            <button id="bpmSyncBtn" class="cyan-active" style="width:100%;margin:5px 0 9px;" aria-pressed="false" data-tip="Optional: turn the steady BPM clock on for effects that need a fixed tempo. OFF means visuals follow the actual audio hits instead.">BPM CLOCK SYNC: OFF</button>
+            <p style="font-size:9px;color:#91a6bb;margin:0 0 8px;">SONG RHYTHM DETECTION stays active. BPM clock is optional.</p>
+
+            <div class="section-title">
+                <span>5-Band Master EQ</span>
+                <span id="resetEqBtn" style="color:#00ffcc; cursor:pointer; font-size:9px;">RESET</span>
+            </div>
+            <div class="eq-box">
+                <div class="eq-band"><input type="range" class="eq" data-midi-id="eq0" data-idx="0" min="-15" max="15" value="0"><span>60Hz</span></div>
+                <div class="eq-band"><input type="range" class="eq" data-midi-id="eq1" data-idx="1" min="-15" max="15" value="0"><span>230Hz</span></div>
+                <div class="eq-band"><input type="range" class="eq" data-midi-id="eq2" data-idx="2" min="-15" max="15" value="0"><span>910Hz</span></div>
+                <div class="eq-band"><input type="range" class="eq" data-midi-id="eq3" data-idx="3" min="-15" max="15" value="0"><span>4kHz</span></div>
+                <div class="eq-band"><input type="range" class="eq" data-midi-id="eq4" data-idx="4" min="-15" max="15" value="0"><span>14kHz</span></div>
+            </div>
+        </div>
+
+        <!-- TAB 2: 3D SCENE & PARTICLES -->
+        <div class="tab-pane" id="left-scene">
+            <div class="section-title">3D Scene & Shader Palette</div>
+            <select id="modeSelect" data-tip="Choose from 28 real-time 3D procedural and spectral visualizers."></select>
+            <select id="themeSelect" data-tip="Select dynamic color grading and shader palette."></select>
+
+            <div class="section-title">
+                <span>WebGL2 3D Particle System</span>
+                <button id="particleToggleBtn" class="cyan-active active" style="padding:2px 8px; font-size:9px;" data-midi-id="particleToggle" data-tip="Hardware-instanced 3D WebGL2 particles reacting separately to Bass, Mid, and Treble bands.">ON</button>
+            </div>
+            <div class="slider-row"><span>Particle Density:</span><input type="range" id="particleCount" data-midi-id="particleCount" min="200" max="2500" step="100" value="1200"></div>
+            <div class="slider-row"><span>Particle Size:</span><input type="range" id="particleSize" data-midi-id="particleSize" min="0.4" max="2.5" step="0.1" value="1.1"></div>
+            <div class="slider-row"><span>Band Reactivity:</span><input type="range" id="particleReact" data-midi-id="particleReact" min="0.2" max="2.5" step="0.1" value="1.3"></div>
+
+            <div class="section-title">Camera & Physics Controls</div>
+            <div class="slider-row"><span>Audio Gain:</span><input type="range" id="sens" data-midi-id="sens" min="0.4" max="3.0" step="0.1" value="1.3"></div>
+            <div class="slider-row"><span>Camera Zoom:</span><input type="range" id="zoom" data-midi-id="zoom" min="0.4" max="2.5" step="0.05" value="1.0"></div>
+            <div class="slider-row"><span>Orbit Speed:</span><input type="range" id="spin" data-midi-id="spin" min="0" max="3.0" step="0.1" value="1.0"></div>
+            <div class="slider-row"><span>Motion Trail:</span><input type="range" id="trail" data-midi-id="trail" min="0.08" max="0.65" step="0.02" value="0.22"></div>
+            <div class="slider-row"><span>Playback Pitch:</span><input type="range" id="speed" data-midi-id="speed" min="0.5" max="1.5" step="0.05" value="1.0"></div>
+        </div>
+
+        <!-- TAB 3: DUAL-DECK MEDIA & BRANDING OVERLAY -->
+        <div class="tab-pane" id="left-media">
+            <div class="section-title">Dual-Deck Media Layer (Deck B)</div>
+            <input type="file" id="mediaLayerFile" accept="video/*,image/*" data-tip="Upload MP4/WebM loops, animated GIFs, or high-res visuals to mix with the 3D WebGL engine." />
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="webcamBtn" class="cyan-active" data-tip="Stream live camera/stage feed directly into Deck B.">Live Webcam</button>
+                <button id="clearMediaBtn">Clear Deck B</button>
+            </div>
+
+            <div class="xfader-box" data-tip="Blend between Deck A (3D WebGL2 Engine) on the left and Deck B (Video/Image/Webcam) on the right.">
+                <div class="xfader-labels">
+                    <span>DECK A: 3D ENGINE</span>
+                    <span id="xfaderVal">100% A / 0% B</span>
+                    <span>DECK B: MEDIA</span>
+                </div>
+                <input type="range" id="abCrossfader" data-midi-id="abCrossfader" min="0" max="1" step="0.01" value="0">
+            </div>
+
+            <div class="slider-row">
+                <span>Deck B Blend Mode:</span>
+                <select id="mediaBlendSelect" style="width:148px; margin:0;">
+                    <option value="screen">Screen (Brighten)</option>
+                    <option value="lighter">Add (Linear Dodge)</option>
+                    <option value="multiply">Multiply (Darken)</option>
+                    <option value="difference">Difference (Psychedelic)</option>
+                    <option value="source-over">Normal Alpha</option>
+                </select>
+            </div>
+
+            <div class="section-title">Custom Logo & Live Text Overlay</div>
+            <input type="file" id="logoFile" accept="image/png,image/webp,image/svg+xml,image/jpeg" data-tip="Upload a transparent PNG DJ logo or event badge to overlay on the live output." />
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="logoPulseBtn" class="cyan-active active" data-midi-id="logoPulse">Beat Pulse: ON</button>
+                <button id="clearLogoBtn">Remove Logo</button>
+            </div>
+            <input type="text" id="djText" placeholder="Live Event / DJ Stage Text..." maxlength="32" />
+
+            <div class="slider-row"><span>Overlay Size:</span><input type="range" id="overlaySize" data-midi-id="overlaySize" min="0.3" max="2.2" step="0.05" value="1.0"></div>
+            <div class="slider-row"><span>Overlay Opacity:</span><input type="range" id="overlayOpacity" data-midi-id="overlayOpacity" min="0" max="1" step="0.02" value="0.95"></div>
+            <div class="slider-row">
+                <span>Screen Position:</span>
+                <select id="overlayPos" style="width:148px; margin:0;">
+                    <option value="bottom">Bottom Center</option>
+                    <option value="center">Center Stage</option>
+                    <option value="top">Top Center</option>
+                    <option value="top-left">Top Left Corner</option>
+                    <option value="top-right">Top Right Corner</option>
+                </select>
+            </div>
+            <div class="slider-row">
+                <span>Overlay Blend:</span>
+                <select id="overlayBlend" style="width:148px; margin:0;">
+                    <option value="source-over">Normal</option>
+                    <option value="screen">Screen Glow</option>
+                    <option value="lighter">Additive</option>
+                    <option value="difference">Difference</option>
+                </select>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= RIGHT RACK ================= -->
+    <div id="rightRack">
+        <div class="header">
+            <h3 style="color:#ff2a85;">FX & Output Deck</h3>
+            <button id="hideUiBtn" style="padding:2px 7px;">Hide (H)</button>
+        </div>
+
+        <button id="projectorBtn" class="projector-btn" data-tip="Opens a clean, borderless pop-out window synced at 60 FPS for external projectors, LED walls, or OBS.">Launch Output Window (Projector)</button>
+
+        <div class="tab-bar two-col" data-rack="right">
+            <button class="tab-btn active" data-tab="right-fx">FX & Live Pads</button>
+            <button class="tab-btn" data-tab="right-show">Auto-Pilot & MIDI</button>
+        </div>
+
+        <!-- RIGHT TAB 1: FX & PADS -->
+        <div class="tab-pane active" id="right-fx">
+            <div class="section-title">Render Quality (WebGL2 + Sprite Engine)</div>
+            <div class="grid-5" style="margin-bottom:6px;" data-tip="Scales internal render resolution, bloom passes, and geometry density to lock 60 FPS on any GPU.">
+                <button class="gfx-btn" data-gfx="low">LOW</button>
+                <button class="gfx-btn" data-gfx="mid">MID</button>
+                <button class="gfx-btn active" data-gfx="high">HIGH</button>
+                <button class="gfx-btn" data-gfx="ultra">ULTRA</button>
+                <button class="gfx-btn" data-gfx="extreme">EXTREME</button>
+            </div>
+
+            <div class="section-title">Stage Lighting & Shaders</div>
+            <div class="grid-2">
+                <button id="shaderBgBtn" class="active" data-midi-id="shaderBg">WebGL2 Nebula: ON</button>
+                <button id="mirrorBtn" data-midi-id="mirrorBtn">Kaleidoscope: OFF</button>
+                <button id="laserBtn" class="active" data-midi-id="laserBtn">Volumetric Beams: ON</button>
+                <button id="shakeBtn" class="active" data-midi-id="shakeBtn">Bass Impact: ON</button>
+                <button id="glitchBtn" class="active" data-midi-id="glitchBtn">Chromatic Split: ON</button>
+                <button id="strobeBtn" data-midi-id="strobeBtn">Auto Strobe: OFF</button>
+                <button id="invertBtn" data-midi-id="invertBtn">Invert Colors: OFF</button>
+                <button id="ringBtn" class="active" data-midi-id="ringBtn">3D Halo Ring: ON</button>
+                <button id="starBtn" class="active" data-midi-id="starBtn">Deep Cosmos: ON</button>
+                <button id="camLockBtn" class="active" data-midi-id="camLockBtn">Auto-Orbit: ON</button>
+                <button id="perfToggleBtn" class="active">FPS HUD: ON</button>
+                <button id="fsBtn">Fullscreen [F]</button>
+            </div>
+
+            <div class="section-title">Live Trigger Pads (Keys 1–8)</div>
+            <div class="grid-4">
+                <button class="pad" data-fx="shock" data-midi-id="pad_shock">SHOCK<br>[1]</button>
+                <button class="pad" data-fx="flash" data-midi-id="pad_flash">FLASH<br>[2]</button>
+                <button class="pad" data-fx="warp" data-midi-id="pad_warp">WARP<br>[3]</button>
+                <button class="pad" data-fx="spin" data-midi-id="pad_spin">TURBO<br>[4]</button>
+                <button class="pad" data-fx="glitch" data-midi-id="pad_glitch">GLITCH<br>[5]</button>
+                <button class="pad" data-fx="sparks" data-midi-id="pad_sparks">SPARKS<br>[6]</button>
+                <button class="pad" data-fx="zoom" data-midi-id="pad_zoom">PUNCH<br>[7]</button>
+                <button class="pad" data-fx="rand" data-midi-id="pad_rand">RANDOM<br>[8]</button>
+            </div>
+        </div>
+
+        <!-- RIGHT TAB 2: AUTO-PILOT, MIDI LEARN & CAPTURE -->
+        <div class="tab-pane" id="right-show">
+            <div class="section-title">Auto-Pilot / Beat Playlist Mode</div>
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="autoDjBtn" data-midi-id="autoDjBtn" data-tip="Automatically cycles scenes, palettes, and FX bursts locked to the beat counter.">Auto-Pilot: OFF</button>
+                <select id="autoIntervalSelect" style="margin:0;" data-tip="Number of detected beats between automatic scene/preset transitions.">
+                    <option value="4">Every 4 Beats</option>
+                    <option value="8">Every 8 Beats</option>
+                    <option value="16" selected>Every 16 Beats</option>
+                    <option value="32">Every 32 Beats</option>
+                </select>
+            </div>
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="autoFxToggleBtn" class="active">Auto FX Drops: ON</button>
+                <button id="addPlaylistSlotBtn">+ Bank Current</button>
+            </div>
+            <div id="presetBankStatus" style="font-size:10px; color:#9ec5ff; margin-bottom:6px;">Playlist Bank: All 28 Scenes</div>
+
+            <div class="csync-addon" id="smartAnalyzerPanel">
+                <h4>Smart Song Analyzer</h4>
+                <div class="addon-row"><button id="analyzeSongBtn">ANALYZE LOADED TRACK</button><span id="analysisBpm" class="badge">BPM: --</span></div>
+                <small id="analysisStatus">Analyzes the selected local audio file and estimates tempo offline. Results are estimates; verify by ear.</small>
+            </div>
+            <div class="csync-addon">
+                <h4>Performance Mode & Macro</h4>
+                <div class="addon-row"><select id="performanceMode"><option value="manual">MANUAL CONTROL</option><option value="automatic">AUTOMATIC SHOW</option></select><button id="macroRecordBtn">● RECORD MACRO</button></div>
+                <div class="addon-row"><button id="macroPlayBtn">PLAY MACRO</button><button id="macroClearBtn">CLEAR MACRO</button></div>
+                <small id="macroStatus">Manual mode keeps operator control. Automatic mode enables the existing Auto-Pilot scene cycle. Macro captures mapped UI control changes.</small>
+            </div>
+            <div class="csync-addon">
+                <h4>Beat Timeline / Scene Scheduler</h4>
+                <div class="addon-row"><select id="timelineBeats"><option value="4">Every 4 beats</option><option value="8" selected>Every 8 beats</option><option value="16">Every 16 beats</option><option value="32">Every 32 beats</option></select><button id="timelineBtn">START TIMELINE</button></div>
+                <small id="timelineStatus">Schedules scene changes from the master BPM clock while enabled.</small>
+            </div>
+            <div class="csync-addon">
+                <h4>Workspace Layout</h4>
+                <div class="addon-row"><button id="saveWorkspaceBtn">SAVE WORKSPACE</button><button id="loadWorkspaceBtn">RESTORE WORKSPACE</button></div>
+                <small>Stores selected rack tabs and panel visibility in this browser.</small>
+            </div>
+
+            <div class="section-title">Hardware MIDI & MIDI Learn</div>
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="midiBtn" data-tip="Connect USB/Bluetooth MIDI controllers via Web MIDI API.">MIDI: OFF</button>
+                <button id="midiLearnBtn" data-tip="Toggle MIDI Learn: Click any highlighted slider, button, or pad, then move a hardware MIDI knob/key to map it.">MIDI Learn: OFF</button>
+            </div>
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="clearMidiBtn">Clear MIDI Map</button>
+                <span id="midiStatusBadge" class="badge" style="display:flex; align-items:center; justify-content:center;">0 MAPPED</span>
+            </div>
+
+            <div class="section-title">C-SYNC PRO Stage Tools</div>
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="mapCalBtn" class="cyan-active">Projector Calibration</button>
+                <button id="glslOpenBtn">Live GLSL Editor</button>
+                <button id="dmxConnectBtn">DMX Serial: OFF</button>
+                <button id="helpOpenBtn">? Quick Help</button>
+            </div>
+            <div class="slider-row"><span>Master Output:</span><input type="range" id="masterFader" min="0" max="1" step="0.01" value="1"></div>
+            <div class="grid-2" style="margin-bottom:6px;">
+                <button id="blackoutBtn" class="danger-control">BLACKOUT [B]</button>
+                <button id="panicBtn" class="panic-control">PANIC / RESET [Esc]</button>
+            </div>
+            <div class="section-title">Custom 3D Model · OBJ / glTF / GLB</div>
+            <input type="file" id="modelFile" accept=".obj,.gltf,.glb,model/obj,model/gltf+json,model/gltf-binary">
+            <div class="grid-2"><button id="modelClearBtn">Remove Model</button><button id="modelWireBtn" class="active">Wireframe: ON</button></div>
+            <div class="section-title">DMX Monitor · 512 Channels</div>
+            <div class="dmx-readout" id="dmxReadout">SIMULATION READY · CH 1–6: 000</div>
+            <div class="section-title">Audio Stem Proxies</div>
+            <div class="stem-readout" id="stemReadout">KICK 0 · SNARE 0 · LEAD 0</div>
+
+            <div class="section-title">Capture & Studio Presets</div>
+            <div class="grid-2">
+                <button id="recBtn" class="rec">REC HD Video</button>
+                <button id="snapBtn">Screenshot PNG</button>
+                <button id="savePresetBtn">Save Preset</button>
+                <button id="loadPresetBtn">Load Preset</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="watermark" title="C-SYNC PRO · About" onclick="document.getElementById('helpModal').classList.add('open')"><span>◆</span> C-SYNC PRO · VORTEXALABS by System Error 404</div>
+
+    <div id="glslModal" class="pro-modal" aria-hidden="true">
+        <div class="pro-dialog">
+            <div class="modal-head"><div><strong>LIVE CODE / GLSL EDITOR</strong><small>Transactional hot reload · last valid program stays live on compile failure</small></div><button class="modal-close" data-close="glslModal">✕</button></div>
+            <textarea id="glslSource" spellcheck="false">#version 300 es
+precision highp float;
+in vec2 vUv;
+out vec4 fragColor;
+uniform float uTime;
+uniform vec2 uResolution;
+uniform float uBass;
+uniform float uMid;
+uniform float uTreble;
+void main() {
+    vec2 uv = (gl_FragCoord.xy - 0.5 * uResolution) / min(uResolution.x, uResolution.y);
+    float r = length(uv);
+    float pulse = 0.5 + 0.5 * sin(uTime * 2.0 - r * 18.0 + uBass * 5.0);
+    vec3 col = vec3(0.0, 0.8 + uMid * 0.2, 0.65) * smoothstep(0.8, 0.0, abs(r - pulse * 0.35));
+    fragColor = vec4(col, 0.42);
+}</textarea>
+            <div class="modal-actions"><span id="glslStatus">Ready · compile on apply</span><button id="glslApplyBtn" class="primary-control">COMPILE &amp; APPLY</button><button id="glslDisableBtn">Disable Custom Shader</button></div>
+        </div>
+    </div>
+    <div id="helpModal" class="pro-modal" aria-hidden="true">
+        <div class="pro-dialog help-dialog">
+            <div class="modal-head"><div><strong><span style="color:#00ffcc">⬡</span> C-SYNC PRO · QUICK START / ABOUT</strong><small>Live stage operation reference</small></div><button class="modal-close" data-close="helpModal">✕</button></div>
+            <div class="help-grid">
+                <section><h4>KEYBOARD</h4><p><kbd>1–8</kbd> Trigger live FX pads</p><p><kbd>H</kbd> Hide / show interface</p><p><kbd>F</kbd> Fullscreen</p><p><kbd>B</kbd> Smooth blackout toggle</p><p><kbd>Esc</kbd> Panic safe reset</p><p><kbd>Space</kbd> Play / pause loaded deck</p><p><kbd>?</kbd> Open this guide</p></section>
+                <section><h4>QUICK START</h4><p><b>01 · SYSTEM AUDIO</b><br>Choose Direct VDJ / System Audio, share the target tab/window, and enable Share audio. Use Live Mic for a venue mixer input.</p><p><b>02 · PROJECTOR MAPPING</b><br>Launch Output Window, then click Projector Calibration. Drag the four corner handles to fit the LED wall. Grid is only a visual alignment aid.</p><p><b>03 · MIDI LEARN</b><br>Connect MIDI, enable MIDI Learn, click a highlighted control, then move a hardware knob or pad to bind it.</p><p><b>04 · STAGE LIGHTS</b><br>DMX serial output is experimental. Generic WebSerial cannot guarantee the DMX512 BREAK/MAB timing required by all interfaces. Use a DMX USB interface with firmware-level DMX framing.</p></section>
+            </div>
+            <div class="modal-actions"><span>28 scenes · Dual deck · Auto-BPM · MIDI Learn</span><button data-close="helpModal">GOT IT</button></div>
+        </div>
+    </div>
+    <canvas id="glCanvas"></canvas>
+    <canvas id="canvas"></canvas>
+
+    <script>
+        // ================= 0. TABS & INTERACTIVE TOOLTIPS =================
+        document.querySelectorAll('.tab-bar').forEach(bar => {
+            bar.querySelectorAll('.tab-btn').forEach(btn => {
+                btn.onclick = () => {
+                    const rack = bar.parentElement;
+                    bar.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+                    rack.querySelectorAll('.tab-pane').forEach(p => p.classList.remove('active'));
+                    btn.classList.add('active');
+                    document.getElementById(btn.dataset.tab).classList.add('active');
+                };
+            });
+        });
+
+        const tooltipEl = document.getElementById('vjTooltip');
+        document.querySelectorAll('[data-tip]').forEach(el => {
+            el.addEventListener('mouseenter', () => {
+                tooltipEl.textContent = el.dataset.tip;
+                tooltipEl.style.opacity = '1';
+            });
+            el.addEventListener('mousemove', e => {
+                const tx = Math.min(window.innerWidth - 245, e.clientX + 14);
+                const ty = Math.min(window.innerHeight - 75, e.clientY + 14);
+                tooltipEl.style.left = tx + 'px';
+                tooltipEl.style.top = ty + 'px';
+            });
+            el.addEventListener('mouseleave', () => {
+                tooltipEl.style.opacity = '0';
+            });
+        });
+
+        // ================= 1. HARDWARE WEBGL 2.0 SHADER & 3D PARTICLE ENGINE =================
+        const glCanvas = document.getElementById('glCanvas');
+        const gl = glCanvas.getContext('webgl2', { powerPreference: 'high-performance', antialias: false, alpha: false });
+        let glProgram = null, uTimeLoc, uResLoc, uBassLoc, uMidLoc, uTrebleLoc, uHueLoc, uBeatPulseLoc;
+        let bgQuadVao = null;
+
+        // 3D Particle WebGL2 Program
+        let partProgram = null, partVao = null, partInstBuffer = null;
+        let uPartTimeLoc, uPartResLoc, uPartBassLoc, uPartMidLoc, uPartTrebleLoc, uPartHueLoc, uPartSizeLoc, uPartReactLoc, uPartRotLoc;
+        const MAX_GL_PARTICLES = 2500;
+
+        (function initWebGL2() {
+            const gpuEl = document.getElementById('gpuInfo');
+            if (!gl) {
+                gpuEl.textContent = "Renderer: 2D Hardware Compositor";
+                return;
+            }
+            const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+            let gpuName = "Hardware WebGL 2.0 GPU";
+            if (dbg) {
+                const raw = gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL);
+                const m = raw.match(/ANGLE \([^,]+,\s*([^,)]+)/);
+                gpuName = m ? m[1].trim() : raw;
+            }
+            gpuEl.textContent = `WebGL2 GPU: ${gpuName}`;
+            gpuEl.title = `Active High-Performance Context: ${gpuName}`;
+
+            const compile = (type, src) => {
+                const s = gl.createShader(type);
+                gl.shaderSource(s, src);
+                gl.compileShader(s);
+                return s;
+            };
+
+            // 1A. Nebula Backdrop Shader (BPM Pulse Synced)
+            const vsSrc = `#version 300 es
+                in vec2 aPos;
+                void main() { gl_Position = vec4(aPos, 0.0, 1.0); }
+            `;
+            const fsSrc = `#version 300 es
+                precision highp float;
+                out vec4 fragColor;
+                uniform float uTime;
+                uniform vec2 uRes;
+                uniform float uBass;
+                uniform float uMid;
+                uniform float uTreble;
+                uniform float uHue;
+                uniform float uBeatPulse;
+
+                vec3 hsv2rgb(vec3 c) {
+                    vec4 K = vec4(1.0, 2.0/3.0, 1.0/3.0, 3.0);
+                    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+                    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+                }
+
+                void main() {
+                    vec2 uv = (gl_FragCoord.xy - 0.5 * uRes.xy) / min(uRes.x, uRes.y);
+                    float d = length(uv);
+                    float a = atan(uv.y, uv.x);
+
+                    float pulse = uBeatPulse * 0.12;
+                    float wave1 = sin(d * (10.0 - uBass * 4.0 - pulse * 8.0) - uTime * 2.2 + sin(a * 4.0 + uTime));
+                    float wave2 = cos(uv.x * 6.0 + uTime * 1.4) * sin(uv.y * 6.0 - uTime * 1.1);
+                    float plasma = (wave1 + wave2) * 0.5;
+
+                    float glow = smoothstep(0.95, 0.05, d) * (0.14 + uBass * 0.26 + pulse);
+                    float ring = smoothstep(0.04, 0.0, abs(d - (0.32 + uMid * 0.18 + pulse + plasma * 0.04))) * (0.18 + uTreble * 0.35);
+
+                    float h = fract(uHue / 360.0 + plasma * 0.12 + d * 0.25);
+                    vec3 col = hsv2rgb(vec3(h, 0.85, glow + ring));
+                    fragColor = vec4(col + vec3(0.012, 0.016, 0.035), 1.0);
+                }
+            `;
+
+            glProgram = gl.createProgram();
+            gl.attachShader(glProgram, compile(gl.VERTEX_SHADER, vsSrc));
+            gl.attachShader(glProgram, compile(gl.FRAGMENT_SHADER, fsSrc));
+            gl.linkProgram(glProgram);
+
+            bgQuadVao = gl.createVertexArray();
+            gl.bindVertexArray(bgQuadVao);
+            const buf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+            const posLoc = gl.getAttribLocation(glProgram, 'aPos');
+            gl.enableVertexAttribArray(posLoc);
+            gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+            uTimeLoc = gl.getUniformLocation(glProgram, 'uTime');
+            uResLoc = gl.getUniformLocation(glProgram, 'uRes');
+            uBassLoc = gl.getUniformLocation(glProgram, 'uBass');
+            uMidLoc = gl.getUniformLocation(glProgram, 'uMid');
+            uTrebleLoc = gl.getUniformLocation(glProgram, 'uTreble');
+            uHueLoc = gl.getUniformLocation(glProgram, 'uHue');
+            uBeatPulseLoc = gl.getUniformLocation(glProgram, 'uBeatPulse');
+
+            // 1B. Hardware-Instanced Audio-Reactive 3D Particle Shader
+            // Reacts independently to Low (Bass -> radial push & expansion), Mid (orbital swirl & hue), High (Treble -> size & sparkle)
+            const partVsSrc = `#version 300 es
+                in vec2 aQuad;
+                in vec4 aInstPos;  // xyz base position, w band group (0=Bass, 1=Mid, 2=Treble)
+                in vec2 aInstSeed; // x phase, y speed
+
+                uniform float uTime;
+                uniform vec2 uRes;
+                uniform float uBass;
+                uniform float uMid;
+                uniform float uTreble;
+                uniform float uHue;
+                uniform float uPartSize;
+                uniform float uPartReact;
+                uniform vec2 uRot;
+
+                out vec2 vUv;
+                out vec3 vColor;
+                out float vAlpha;
+
+                vec3 hsv2rgb(vec3 c) {
+                    vec4 K = vec4(1.0, 2.0/3.0, 1.0/3.0, 3.0);
+                    vec3 p = abs(fract(c.xxx + K.xyz) * 6.0 - K.www);
+                    return c.z * mix(K.xxx, clamp(p - K.xxx, 0.0, 1.0), c.y);
+                }
+
+                void main() {
+                    vUv = aQuad;
+                    float band = aInstPos.w;
+                    float speed = aInstSeed.y * (1.0 + uBass * 1.8 * uPartReact);
+                    float t = uTime * speed + aInstSeed.x;
+
+                    // 3D Orbital & Velocity motion driven by Low/Mid/High bands
+                    vec3 p = aInstPos.xyz;
+                    float swirl = t + uMid * 2.2 * uPartReact * (band == 1.0 ? 1.5 : 0.7);
+                    float cS = cos(swirl), sS = sin(swirl);
+                    p.xz = mat2(cS, -sS, sS, cS) * p.xz;
+                    p.y += sin(t * 1.7 + aInstSeed.x) * (0.25 + uMid * 0.65 * uPartReact);
+
+                    // Radial Bass shock expansion
+                    float radialBoost = 1.0 + (band == 0.0 ? uBass * 0.85 : (band == 1.0 ? uMid * 0.45 : uTreble * 0.35)) * uPartReact;
+                    p *= radialBoost;
+
+                    // Camera rotation
+                    float cy = cos(uRot.y), sy = sin(uRot.y);
+                    float cx = cos(uRot.x), sx = sin(uRot.x);
+                    vec3 p1 = vec3(p.x * cy - p.z * sy, p.y, p.z * cy + p.x * sy);
+                    vec3 p2 = vec3(p1.x, p1.y * cx - p1.z * sx, p1.z * cx + p1.y * sx);
+
+                    float zDepth = p2.z + 3.2;
+                    float persp = 1.45 / max(0.35, zDepth);
+                    vec2 ndc = p2.xy * persp;
+                    ndc.x *= uRes.y / uRes.x;
+
+                    // Treble & Bass independent particle sizing
+                    float bandEnergy = band == 0.0 ? uBass : (band == 1.0 ? uMid : uTreble);
+                    float sz = (0.012 + bandEnergy * 0.028 * uPartReact + uTreble * 0.012) * uPartSize * persp;
+
+                    gl_Position = vec4(ndc + aQuad * sz * vec2(uRes.y / uRes.x, 1.0), 0.0, 1.0);
+
+                    float hueOffset = band == 0.0 ? 0.0 : (band == 1.0 ? 0.33 : 0.66);
+                    float h = fract(uHue / 360.0 + hueOffset + aInstSeed.x * 0.1);
+                    vColor = hsv2rgb(vec3(h, 0.88, 0.75 + uTreble * 0.25));
+                    vAlpha = clamp((1.15 - zDepth * 0.2) * (0.45 + bandEnergy * 0.65), 0.0, 0.95);
+                }
+            `;
+
+            const partFsSrc = `#version 300 es
+                precision highp float;
+                in vec2 vUv;
+                in vec3 vColor;
+                in float vAlpha;
+                out vec4 fragColor;
+                void main() {
+                    float d = length(vUv);
+                    if (d > 1.0) discard;
+                    float glow = pow(1.0 - d, 2.2);
+                    fragColor = vec4(vColor * glow * 1.4, glow * vAlpha);
+                }
+            `;
+
+            partProgram = gl.createProgram();
+            gl.attachShader(partProgram, compile(gl.VERTEX_SHADER, partVsSrc));
+            gl.attachShader(partProgram, compile(gl.FRAGMENT_SHADER, partFsSrc));
+            gl.linkProgram(partProgram);
+
+            partVao = gl.createVertexArray();
+            gl.bindVertexArray(partVao);
+
+            const quadBuf = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+            const qLoc = gl.getAttribLocation(partProgram, 'aQuad');
+            gl.enableVertexAttribArray(qLoc);
+            gl.vertexAttribPointer(qLoc, 2, gl.FLOAT, false, 0, 0);
+
+            const instData = new Float32Array(MAX_GL_PARTICLES * 6);
+            for (let i = 0; i < MAX_GL_PARTICLES; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.acos(2 * Math.random() - 1);
+                const r = 0.45 + Math.random() * 1.65;
+                instData[i * 6 + 0] = r * Math.sin(phi) * Math.cos(theta);
+                instData[i * 6 + 1] = r * Math.cos(phi);
+                instData[i * 6 + 2] = r * Math.sin(phi) * Math.sin(theta);
+                instData[i * 6 + 3] = i % 3; // 0=Low, 1=Mid, 2=High
+                instData[i * 6 + 4] = Math.random() * Math.PI * 2;
+                instData[i * 6 + 5] = 0.15 + Math.random() * 0.55;
+            }
+            partInstBuffer = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, partInstBuffer);
+            gl.bufferData(gl.ARRAY_BUFFER, instData, gl.STATIC_DRAW);
+
+            const pPosLoc = gl.getAttribLocation(partProgram, 'aInstPos');
+            gl.enableVertexAttribArray(pPosLoc);
+            gl.vertexAttribPointer(pPosLoc, 4, gl.FLOAT, false, 24, 0);
+            gl.vertexAttribDivisor(pPosLoc, 1);
+
+            const pSeedLoc = gl.getAttribLocation(partProgram, 'aInstSeed');
+            gl.enableVertexAttribArray(pSeedLoc);
+            gl.vertexAttribPointer(pSeedLoc, 2, gl.FLOAT, false, 24, 16);
+            gl.vertexAttribDivisor(pSeedLoc, 1);
+
+            uPartTimeLoc = gl.getUniformLocation(partProgram, 'uTime');
+            uPartResLoc = gl.getUniformLocation(partProgram, 'uRes');
+            uPartBassLoc = gl.getUniformLocation(partProgram, 'uBass');
+            uPartMidLoc = gl.getUniformLocation(partProgram, 'uMid');
+            uPartTrebleLoc = gl.getUniformLocation(partProgram, 'uTreble');
+            uPartHueLoc = gl.getUniformLocation(partProgram, 'uHue');
+            uPartSizeLoc = gl.getUniformLocation(partProgram, 'uPartSize');
+            uPartReactLoc = gl.getUniformLocation(partProgram, 'uPartReact');
+            uPartRotLoc = gl.getUniformLocation(partProgram, 'uRot');
+
+            gl.bindVertexArray(null);
+        })();
+
+        // ================= 2. ZERO-ALLOCATION GLOW SPRITE CACHE =================
+        const spriteCache = new Map();
+        function getGlowSprite(hueBucket, sat, light) {
+            const key = `${hueBucket}_${sat}_${light}`;
+            if (spriteCache.has(key)) return spriteCache.get(key);
+            const size = 64;
+            const c = document.createElement('canvas');
+            c.width = size; c.height = size;
+            const gctx = c.getContext('2d');
+            const half = size / 2;
+            const grad = gctx.createRadialGradient(half, half, 1, half, half, half);
+            grad.addColorStop(0, `hsla(${hueBucket}, ${sat}%, ${light}%, 1)`);
+            grad.addColorStop(0.35, `hsla(${hueBucket}, ${sat}%, ${Math.max(40, light - 12)}%, 0.45)`);
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            gctx.fillStyle = grad;
+            gctx.fillRect(0, 0, size, size);
+            if (spriteCache.size > 240) spriteCache.clear();
+            spriteCache.set(key, c);
+            return c;
+        }
+
+        // ================= 3. CANVAS, MASTER COMPOSITOR & QUALITY ENGINE =================
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d', { alpha: true, desynchronized: true });
+
+        // Master Compositor Canvas (Feeds Projector Pop-out, HD Video Rec, and PNG Snapshots)
+        const masterCanvas = document.createElement('canvas');
+        const mctx = masterCanvas.getContext('2d', { alpha: false });
+
+        const player = document.getElementById('player');
+        const statusEl = document.getElementById('status');
+        const modeSelect = document.getElementById('modeSelect');
+        const themeSelect = document.getElementById('themeSelect');
+
+        const GFX_PROFILES = {
+            low:     { label: 'LOW',     resScale: 0.75, glow: false, bloom: false, starCount: 90,  sphereRings: 12, sphereSegs: 18, particleMult: 0.5 },
+            mid:     { label: 'MID',     resScale: 1.0,  glow: true,  bloom: false, starCount: 160, sphereRings: 15, sphereSegs: 22, particleMult: 0.8 },
+            high:    { label: 'HIGH',    resScale: 1.25, glow: true,  bloom: false, starCount: 240, sphereRings: 18, sphereSegs: 28, particleMult: 1.0 },
+            ultra:   { label: 'ULTRA',   resScale: 1.5,  glow: true,  bloom: true,  starCount: 360, sphereRings: 22, sphereSegs: 34, particleMult: 1.4 },
+            extreme: { label: 'EXTREME', resScale: 1.85, glow: true,  bloom: true,  starCount: 520, sphereRings: 26, sphereSegs: 40, particleMult: 1.9 }
+        };
+
+        let currentGfxKey = 'high';
+        let gfx = GFX_PROFILES[currentGfxKey];
+        let width, height, dpr = 1;
+
+        function resize() {
+            const deviceDpr = window.devicePixelRatio || 1;
+            dpr = Math.min(Math.max(deviceDpr, gfx.resScale), gfx.resScale);
+            width = window.innerWidth;
+            height = window.innerHeight;
+
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            masterCanvas.width = canvas.width;
+            masterCanvas.height = canvas.height;
+
+            if (gl) {
+                glCanvas.width = Math.floor(width * Math.min(1.5, dpr));
+                glCanvas.height = Math.floor(height * Math.min(1.5, dpr));
+                gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+            }
+        }
+        window.addEventListener('resize', resize);
+
+        let rings = gfx.sphereRings, segs = gfx.sphereSegs, rad = 165;
+        let spherePts = [], stars = [];
+
+        function rebuild3DGeometry() {
+            rings = gfx.sphereRings;
+            segs = gfx.sphereSegs;
+            spherePts = [];
+            for (let r = 0; r <= rings; r++) {
+                const phi = (r / rings) * Math.PI;
+                for (let s = 0; s < segs; s++) {
+                    const theta = (s / segs) * Math.PI * 2;
+                    spherePts.push({
+                        bx: rad * Math.sin(phi) * Math.cos(theta),
+                        by: rad * Math.cos(phi),
+                        bz: rad * Math.sin(phi) * Math.sin(theta),
+                        r, s
+                    });
+                }
+            }
+            stars = Array.from({ length: gfx.starCount }, () => ({
+                x: (Math.random() - 0.5) * 2600,
+                y: (Math.random() - 0.5) * 2600,
+                z: Math.random() * 1600,
+                hueShift: Math.random() * 60
+            }));
+        }
+
+        function setGraphicsQuality(level) {
+            if (!GFX_PROFILES[level]) return;
+            currentGfxKey = level;
+            gfx = GFX_PROFILES[level];
+            document.querySelectorAll('.gfx-btn').forEach(b => b.classList.toggle('active', b.dataset.gfx === level));
+            resize();
+            rebuild3DGeometry();
+            statusEl.textContent = `Render Preset: ${gfx.label} (${Math.round(dpr * 100)}% Scale)`;
+        }
+        document.querySelectorAll('.gfx-btn').forEach(btn => btn.onclick = () => setGraphicsQuality(btn.dataset.gfx));
+
+        resize();
+        rebuild3DGeometry();
+
+        const MODES = [
+            "01. Cyber Sphere Mesh", "02. Nebula Plasma Core", "03. Hyperspace Starfield",
+            "04. 3D DNA Double Helix", "05. Cyber Octagon Tunnel", "06. Event Horizon Black Hole",
+            "07. Synthwave Cyber Terrain", "08. Quantum Atom Orbitals", "09. Supernova Explosion",
+            "10. Digital Matrix Rain", "11. 4D Hypercube Tesseract", "12. Andromeda Galaxy Spiral",
+            "13. 3D Audio Skyscraper City", "14. Harmonic Plasma Rings", "15. Sacred Lotus Mandala",
+            "16. Crystal Spike Asteroid", "17. Gravity Vortex Funnel", "18. Infinite Cyber Grid",
+            "19. Radial Starburst Rays", "20. 3D Parametric Wave Ocean", "21. Infinity Mobius Ribbon",
+            "22. Autonomous Swarm Drones", "23. Honeycomb Hex Matrix", "24. Tactical Sonar Radar",
+            "25. Neon Geometric Flower", "26. 3D Torus Knot Reactor", "27. Dual Spectrum Wall",
+            "28. Quantum Harmonic Wave"
+        ];
+
+        const THEMES = [
+            "01. Full Spectrum Rainbow", "02. Cyberpunk Neon", "03. Solar Inferno",
+            "04. Hacker Matrix", "05. Deep Ocean Abyss", "06. Royal Imperial Gold",
+            "07. Ultraviolet Acid", "08. Arctic Ice", "09. Sunset Vaporwave",
+            "10. Toxic Radioactive", "11. Blood Moon Crimson", "12. Cosmic Nebula",
+            "13. Synthwave 1984", "14. Magma Core", "15. Aurora Borealis",
+            "16. Monochrome Silver", "17. Electric Indigo", "18. Desert Mirage",
+            "19. Emerald Forest", "20. High-Contrast Strobe"
+        ];
+
+        MODES.forEach((m, i) => modeSelect.add(new Option(m, i)));
+        THEMES.forEach((t, i) => themeSelect.add(new Option(t, i)));
+
+        const state = {
+            mode: 0, theme: 0, sens: 1.3, zoom: 1.0, spin: 1.0, trail: 0.22,
+            mirror: 0, lasers: true, shake: true, glitch: true, strobe: false,
+            invert: false, ring: true, stars: true, autoDj: false, autoCam: true,
+            shaderBg: true, shuffle: false, djText: "", gfxLevel: 'high',
+            // Upgraded Studio State
+            particles3D: true, particleCount: 1200, particleSize: 1.1, particleReact: 1.3,
+            abMix: 0, mediaBlend: 'screen',
+            overlaySize: 1.0, overlayOpacity: 0.95, overlayPos: 'bottom', overlayBlend: 'source-over', logoPulse: true,
+            autoInterval: 16, autoFxDrops: true
+        };
+
+        modeSelect.onchange = e => state.mode = +e.target.value;
+        themeSelect.onchange = e => state.theme = +e.target.value;
+        document.getElementById('djText').oninput = e => state.djText = e.target.value;
+        document.getElementById('sens').oninput = e => state.sens = +e.target.value;
+        document.getElementById('zoom').oninput = e => state.zoom = +e.target.value;
+        document.getElementById('spin').oninput = e => state.spin = +e.target.value;
+        document.getElementById('trail').oninput = e => state.trail = +e.target.value;
+        document.getElementById('speed').oninput = e => player.playbackRate = +e.target.value;
+
+        // 3D Particle Controls
+        document.getElementById('particleCount').oninput = e => state.particleCount = +e.target.value;
+        document.getElementById('particleSize').oninput = e => state.particleSize = +e.target.value;
+        document.getElementById('particleReact').oninput = e => state.particleReact = +e.target.value;
+
+        // Overlay Controls
+        document.getElementById('overlaySize').oninput = e => state.overlaySize = +e.target.value;
+        document.getElementById('overlayOpacity').oninput = e => state.overlayOpacity = +e.target.value;
+        document.getElementById('overlayPos').onchange = e => state.overlayPos = e.target.value;
+        document.getElementById('overlayBlend').onchange = e => state.overlayBlend = e.target.value;
+        document.getElementById('mediaBlendSelect').onchange = e => state.mediaBlend = e.target.value;
+        document.getElementById('autoIntervalSelect').onchange = e => state.autoInterval = +e.target.value;
+
+        const xfaderEl = document.getElementById('abCrossfader');
+        const xfaderValEl = document.getElementById('xfaderVal');
+        xfaderEl.oninput = e => {
+            state.abMix = +e.target.value;
+            const bPct = Math.round(state.abMix * 100);
+            xfaderValEl.textContent = `${100 - bPct}% A / ${bPct}% B`;
+        };
+
+        function bindToggle(id, key, labelOn, labelOff) {
+            const btn = document.getElementById(id);
+            btn.onclick = () => {
+                state[key] = !state[key];
+                btn.textContent = state[key] ? labelOn : labelOff;
+                btn.classList.toggle('active', state[key]);
+                if (key === 'shaderBg') glCanvas.style.display = state.shaderBg ? 'block' : 'none';
+            };
+        }
+        bindToggle('shaderBgBtn', 'shaderBg', 'WebGL2 Nebula: ON', 'WebGL2 Nebula: OFF');
+        bindToggle('laserBtn', 'lasers', 'Volumetric Beams: ON', 'Volumetric Beams: OFF');
+        bindToggle('shakeBtn', 'shake', 'Bass Impact: ON', 'Bass Impact: OFF');
+        bindToggle('glitchBtn', 'glitch', 'Chromatic Split: ON', 'Chromatic Split: OFF');
+        bindToggle('strobeBtn', 'strobe', 'Auto Strobe: ON', 'Auto Strobe: OFF');
+        bindToggle('invertBtn', 'invert', 'Invert Colors: ON', 'Invert Colors: OFF');
+        bindToggle('ringBtn', 'ring', '3D Halo Ring: ON', '3D Halo Ring: OFF');
+        bindToggle('starBtn', 'stars', 'Deep Cosmos: ON', 'Deep Cosmos: OFF');
+        bindToggle('autoDjBtn', 'autoDj', 'Auto-Pilot: ON', 'Auto-Pilot: OFF');
+        bindToggle('autoFxToggleBtn', 'autoFxDrops', 'Auto FX Drops: ON', 'Auto FX Drops: OFF');
+        bindToggle('camLockBtn', 'autoCam', 'Auto-Orbit: ON', 'Auto-Orbit: OFF');
+        bindToggle('shuffleBtn', 'shuffle', 'Shuffle: ON', 'Shuffle: OFF');
+        bindToggle('particleToggleBtn', 'particles3D', 'ON', 'OFF');
+        bindToggle('logoPulseBtn', 'logoPulse', 'Beat Pulse: ON', 'Beat Pulse: OFF');
+
+        const perfHud = document.getElementById('perfHud');
+        const perfToggleBtn = document.getElementById('perfToggleBtn');
+        perfToggleBtn.onclick = () => {
+            const hidden = perfHud.classList.toggle('hidden');
+            perfToggleBtn.textContent = hidden ? 'FPS HUD: OFF' : 'FPS HUD: ON';
+            perfToggleBtn.classList.toggle('active', !hidden);
+        };
+
+        document.getElementById('fsBtn').onclick = () => {
+            if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+            else document.exitFullscreen();
+        };
+
+        const mirrorBtn = document.getElementById('mirrorBtn');
+        const mirrorModes = ["OFF", "2X", "4X", "6X"];
+        mirrorBtn.onclick = () => {
+            state.mirror = (state.mirror + 1) % 4;
+            mirrorBtn.textContent = "Kaleidoscope: " + mirrorModes[state.mirror];
+            mirrorBtn.classList.toggle('active', state.mirror > 0);
+        };
+
+        const leftRack = document.getElementById('leftRack');
+        const rightRack = document.getElementById('rightRack');
+        const showUiBtn = document.getElementById('showUiBtn');
+        function toggleUI() {
+            const hidden = leftRack.classList.contains('hidden-ui');
+            leftRack.classList.toggle('hidden-ui', !hidden);
+            rightRack.classList.toggle('hidden-ui', !hidden);
+            showUiBtn.style.display = hidden ? 'none' : 'block';
+        }
+        document.getElementById('hideUiBtn').onclick = toggleUI;
+        showUiBtn.onclick = toggleUI;
+
+        // ================= 3B. SECOND SCREEN / PROJECTOR POP-OUT OUTPUT =================
+        let projectorWin = null;
+        const projectorBtn = document.getElementById('projectorBtn');
+
+        projectorBtn.onclick = () => {
+            if (projectorWin && !projectorWin.closed) {
+                projectorWin.close();
+                projectorWin = null;
+                projectorBtn.textContent = "Launch Output Window (Projector)";
+                projectorBtn.classList.remove('active');
+                return;
+            }
+
+            projectorWin = window.open('', 'CSYNC_PRO_PROJECTOR_OUTPUT', 'width=1280,height=720,menubar=no,toolbar=no,location=no,status=no');
+            if (!projectorWin) {
+                statusEl.textContent = "Pop-up blocked! Allow pop-ups for Output Window.";
+                return;
+            }
+
+            projectorWin.document.write(`<!DOCTYPE html>
+                <html><head><title>C-SYNC PRO — LIVE STAGE OUTPUT</title>
+                <style>
+                    * { margin: 0; padding: 0; box-sizing: border-box; }
+                    body { background: #000; overflow: hidden; display: flex; align-items: center; justify-content: center; width: 100vw; height: 100vh; }
+                    #outVid { position:absolute; inset:0; width:100vw; height:100vh; object-fit:fill; transform-origin:0 0; }
+                    #calLayer { position:absolute; inset:0; pointer-events:none; display:none; z-index:5; }
+                    #calGrid { position:absolute; inset:0; background-image:linear-gradient(rgba(0,255,204,.28) 1px,transparent 1px),linear-gradient(90deg,rgba(0,255,204,.28) 1px,transparent 1px); background-size:5% 5%; border:1px solid rgba(0,255,204,.65); }
+                    .corner { position:absolute; width:24px;height:24px;border:2px solid #fff;background:rgba(0,255,204,.35);border-radius:50%;transform:translate(-50%,-50%);pointer-events:auto;touch-action:none;box-shadow:0 0 14px #00ffcc;cursor:move; }
+                    #calLabel {position:absolute;left:12px;top:12px;color:#00ffcc;background:#020711cc;padding:7px 10px;font:12px monospace;pointer-events:none}
+                    #calControls{position:absolute;right:12px;top:12px;display:flex;gap:6px;pointer-events:auto}
+                    #calControls button{background:#071321;color:#00ffcc;border:1px solid #00ffcc;padding:8px 10px;font:11px monospace}
+                </style></head>
+                <body><video id="outVid" autoplay muted playsinline></video>
+                <div id="calLayer"><div id="calGrid"></div><div id="calLabel">C-SYNC PRO · QUAD WARP CALIBRATION</div>
+                <div id="calControls"><button id="gridToggle">GRID ON/OFF</button><button id="resetWarp">RESET QUAD</button><button id="doneWarp">DONE</button></div>
+                <div class="corner" data-i="0"></div><div class="corner" data-i="1"></div><div class="corner" data-i="2"></div><div class="corner" data-i="3"></div></div>
+                <script>
+                (()=>{const v=document.getElementById('outVid'),layer=document.getElementById('calLayer'),grid=document.getElementById('calGrid');
+                let pts=[[0,0],[1,0],[1,1],[0,1]],cal=false;
+                const handles=[...document.querySelectorAll('.corner')];
+                function solve(src,dst){let A=[],b=[];for(let i=0;i<4;i++){let [x,y]=src[i],[u,w]=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y]);b.push(u);A.push([0,0,0,x,y,1,-w*x,-w*y]);b.push(w);}
+                for(let i=0;i<8;i++){let pivot=i;for(let r=i+1;r<8;r++)if(Math.abs(A[r][i])>Math.abs(A[pivot][i]))pivot=r;
+                [A[i],A[pivot]]=[A[pivot],A[i]];[b[i],b[pivot]]=[b[pivot],b[i]];let d=A[i][i];if(Math.abs(d)<1e-9)return null;
+                for(let c=i;c<8;c++)A[i][c]/=d;b[i]/=d;for(let r=0;r<8;r++)if(r!==i){let f=A[r][i];for(let c=i;c<8;c++)A[r][c]-=f*A[i][c];b[r]-=f*b[i];}}
+                return [...b,1];}
+                function apply(){handles.forEach((h,i)=>{h.style.left=(pts[i][0]*100)+'%';h.style.top=(pts[i][1]*100)+'%';});
+                const h=solve([[0,0],[1,0],[1,1],[0,1]],pts);if(h)const W=innerWidth,H=innerHeight;
+                v.style.transform='matrix3d('+[h[0],h[3]*H/W,0,h[6]/W,h[1]*W/H,h[4],0,h[7]/H,0,0,1,0,h[2]*W,h[5]*H,0,1].join(',')+')';}
+                function toggle(on){cal=on;layer.style.display=on?'block':'none';handles.forEach(h=>h.style.display=on?'block':'none');}
+                handles.forEach((h,i)=>{let drag=false;h.addEventListener('pointerdown',e=>{drag=true;h.setPointerCapture(e.pointerId);e.preventDefault()});
+                h.addEventListener('pointermove',e=>{if(!drag)return;let r=layer.getBoundingClientRect();pts[i]=[Math.max(-.5,Math.min(1.5,(e.clientX-r.left)/r.width)),Math.max(-.5,Math.min(1.5,(e.clientY-r.top)/r.height))];apply()});
+                h.addEventListener('pointerup',()=>drag=false);});
+                document.getElementById('gridToggle').onclick=()=>grid.style.display=grid.style.display==='none'?'block':'none';
+                document.getElementById('resetWarp').onclick=()=>{pts=[[0,0],[1,0],[1,1],[0,1]];apply()};
+                document.getElementById('doneWarp').onclick=()=>toggle(false);
+                window.CSYNC_CALIBRATE=()=>toggle(!cal);apply();})();
+                <\/script></div></body></html>`);
+            projectorWin.document.close();
+
+            const outStream = masterCanvas.captureStream(60);
+            const vid = projectorWin.document.getElementById('outVid');
+            vid.srcObject = outStream;
+            vid.play().catch(() => {});
+
+            projectorBtn.textContent = "Projector Output LIVE (Close)";
+            projectorBtn.classList.add('active');
+            statusEl.textContent = "Second Screen Projector Stream Active (60 FPS)";
+
+            projectorWin.onbeforeunload = () => {
+                projectorWin = null;
+                projectorBtn.textContent = "Launch Output Window (Projector)";
+                projectorBtn.classList.remove('active');
+            };
+        };
+
+        // ================= 3C. DUAL-DECK MEDIA & CUSTOM LOGO OVERLAY =================
+        let deckBVideo = null, deckBImage = null, deckBStream = null, deckBObjectUrl = null;
+        let customLogoImg = null, customLogoUrl = null;
+
+        function clearDeckB() {
+            if (deckBStream) { deckBStream.getTracks().forEach(t => t.stop()); deckBStream = null; }
+            if (deckBVideo) { deckBVideo.pause(); deckBVideo.srcObject = null; deckBVideo.src = ''; deckBVideo = null; }
+            if (deckBObjectUrl) { URL.revokeObjectURL(deckBObjectUrl); deckBObjectUrl = null; }
+            deckBImage = null;
+            document.getElementById('webcamBtn').classList.remove('active');
+            document.getElementById('webcamBtn').textContent = "Live Webcam";
+        }
+
+        document.getElementById('clearMediaBtn').onclick = () => {
+            clearDeckB();
+            state.abMix = 0;
+            xfaderEl.value = 0;
+            xfaderValEl.textContent = "100% A / 0% B";
+            statusEl.textContent = "Deck B Media Cleared";
+        };
+
+        document.getElementById('mediaLayerFile').onchange = e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            clearDeckB();
+            deckBObjectUrl = URL.createObjectURL(file);
+
+            if (file.type.startsWith('video/')) {
+                const v = document.createElement('video');
+                v.src = deckBObjectUrl;
+                v.loop = true;
+                v.muted = true;
+                v.playsInline = true;
+                v.play().catch(() => {});
+                deckBVideo = v;
+            } else {
+                const img = new Image();
+                img.src = deckBObjectUrl;
+                deckBImage = img;
+            }
+            if (state.abMix === 0) {
+                state.abMix = 0.5;
+                xfaderEl.value = 0.5;
+                xfaderValEl.textContent = "50% A / 50% B";
+            }
+            statusEl.textContent = `Deck B Loaded: ${file.name}`;
+        };
+
+        document.getElementById('webcamBtn').onclick = async function() {
+            if (deckBStream) { clearDeckB(); statusEl.textContent = "Webcam Stopped"; return; }
+            try {
+                clearDeckB();
+                deckBStream = await navigator.mediaDevices.getUserMedia({ video: { width: 1280, height: 720 }, audio: false });
+                const v = document.createElement('video');
+                v.srcObject = deckBStream;
+                v.muted = true;
+                v.playsInline = true;
+                await v.play();
+                deckBVideo = v;
+                this.classList.add('active');
+                this.textContent = "Webcam LIVE (Stop)";
+                if (state.abMix === 0) {
+                    state.abMix = 0.5;
+                    xfaderEl.value = 0.5;
+                    xfaderValEl.textContent = "50% A / 50% B";
+                }
+                statusEl.textContent = "Deck B: Live Camera Feed Active";
+            } catch (err) {
+                statusEl.textContent = "Webcam access denied or unavailable";
+            }
+        };
+
+        document.getElementById('logoFile').onchange = e => {
+            const file = e.target.files[0];
+            if (!file) return;
+            if (customLogoUrl) URL.revokeObjectURL(customLogoUrl);
+            customLogoUrl = URL.createObjectURL(file);
+            const img = new Image();
+            img.src = customLogoUrl;
+            customLogoImg = img;
+            statusEl.textContent = `Stage Logo Loaded: ${file.name}`;
+        };
+
+        document.getElementById('clearLogoBtn').onclick = () => {
+            if (customLogoUrl) { URL.revokeObjectURL(customLogoUrl); customLogoUrl = null; }
+            customLogoImg = null;
+            document.getElementById('logoFile').value = '';
+            statusEl.textContent = "Stage Logo Removed";
+        };
+
+        // ================= 4. PRO AUDIO ENGINE, AUTO BPM & TAP TEMPO =================
+        let audioCtx, analyser, dataArray, fileSrc, liveSrc, liveStream, destNode, oscNode;
+        let eqFilters = [], activeSourceType = 'none';
+
+        // BPM & Tap Tempo State
+        let currentBPM = 120;
+        // Audio-onset mode is the default. The steady BPM phase clock is opt-in.
+        let bpmSyncEnabled = false;
+        const bpmSyncBtn = document.getElementById('bpmSyncBtn');
+        bpmSyncBtn.onclick = () => {
+            bpmSyncEnabled = !bpmSyncEnabled;
+            bpmSyncBtn.textContent = `BPM CLOCK SYNC: ${bpmSyncEnabled ? 'ON' : 'OFF'}`;
+            bpmSyncBtn.classList.toggle('active', bpmSyncEnabled);
+            bpmSyncBtn.setAttribute('aria-pressed', String(bpmSyncEnabled));
+            beatPhase = 0;
+            beatPulse = 0;
+            statusEl.textContent = bpmSyncEnabled
+                ? `BPM clock enabled · ${currentBPM} BPM`
+                : 'Song-rhythm mode active · visuals follow audio hits';
+        };
+        let bpmHistory = [];
+        let lastBeatTime = 0;
+        let beatPhase = 0; // 0.0 -> 1.0 continuous beat clock
+        let beatPulse = 0; // 1.0 on beat downbeat, decays smoothly
+        let lastClockTick = performance.now();
+        let tapTimestamps = [];
+        let energyHistory = new Float32Array(45);
+        let energyHistIdx = 0;
+
+        const bpmBadge = document.getElementById('bpmBadge');
+        const bpmSlider = document.getElementById('bpmSlider');
+
+        function setMasterBPM(bpm) {
+            currentBPM = Math.max(65, Math.min(195, Math.round(bpm)));
+            bpmBadge.textContent = currentBPM + " BPM";
+            bpmSlider.value = currentBPM;
+        }
+        bpmSlider.oninput = e => setMasterBPM(+e.target.value);
+
+        document.getElementById('tapBpmBtn').onclick = () => {
+            const now = performance.now();
+            if (tapTimestamps.length && now - tapTimestamps[tapTimestamps.length - 1] > 2000) {
+                tapTimestamps = [];
+            }
+            tapTimestamps.push(now);
+            beatPhase = 0;
+            beatPulse = 1.0;
+            if (tapTimestamps.length > 6) tapTimestamps.shift();
+            if (tapTimestamps.length >= 2) {
+                let sum = 0;
+                for (let i = 1; i < tapTimestamps.length; i++) sum += tapTimestamps[i] - tapTimestamps[i - 1];
+                const avgMs = sum / (tapTimestamps.length - 1);
+                setMasterBPM(60000 / avgMs);
+                statusEl.textContent = `Tap Tempo Locked: ${currentBPM} BPM`;
+            }
+        };
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                analyser = audioCtx.createAnalyser();
+                analyser.fftSize = 512;
+                analyser.smoothingTimeConstant = 0.78;
+                dataArray = new Uint8Array(analyser.frequencyBinCount);
+                destNode = audioCtx.createMediaStreamDestination();
+
+                const freqs = [60, 230, 910, 4000, 14000];
+                eqFilters = freqs.map((f, i) => {
+                    const filter = audioCtx.createBiquadFilter();
+                    filter.type = i === 0 ? 'lowshelf' : (i === 4 ? 'highshelf' : 'peaking');
+                    filter.frequency.value = f;
+                    filter.Q.value = 1.0;
+                    filter.gain.value = 0;
+                    return filter;
+                });
+
+                for (let i = 0; i < eqFilters.length - 1; i++) eqFilters[i].connect(eqFilters[i + 1]);
+                eqFilters[eqFilters.length - 1].connect(analyser);
+            }
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        document.querySelectorAll('.eq').forEach(slider => {
+            slider.oninput = e => {
+                initAudio();
+                eqFilters[+e.target.dataset.idx].gain.value = +e.target.value;
+            };
+        });
+        document.getElementById('resetEqBtn').onclick = () => {
+            document.querySelectorAll('.eq').forEach((s, i) => {
+                s.value = 0;
+                if (eqFilters[i]) eqFilters[i].gain.value = 0;
+            });
+        };
+
+        function stopAllLiveAudio() {
+            if (liveStream) { liveStream.getTracks().forEach(t => t.stop()); liveStream = null; }
+            if (liveSrc) { liveSrc.disconnect(); liveSrc = null; }
+            if (oscNode) { try { oscNode.stop(); } catch(e){} oscNode.disconnect(); oscNode = null; }
+            document.getElementById('micBtn').classList.remove('active');
+            document.getElementById('directVdjBtn').classList.remove('active');
+            document.getElementById('directVdjBtn').textContent = "Direct VDJ / System Audio (No App)";
+            document.getElementById('toneBtn').classList.remove('active');
+        }
+
+        document.getElementById('directVdjBtn').onclick = async function() {
+            if (activeSourceType === 'direct') {
+                stopAllLiveAudio(); activeSourceType = 'none'; statusEl.textContent = "Direct Audio Stopped"; return;
+            }
+            try {
+                stopAllLiveAudio(); player.pause(); player.style.display = 'none';
+                initAudio();
+                liveStream = await navigator.mediaDevices.getDisplayMedia({
+                    video: true,
+                    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+                });
+                const audioTracks = liveStream.getAudioTracks();
+                if (!audioTracks.length) throw new Error("No audio track shared");
+
+                liveStream.getVideoTracks().forEach(vt => vt.stop());
+                audioTracks[0].onended = () => {
+                    if (activeSourceType === 'direct') {
+                        stopAllLiveAudio(); activeSourceType = 'none'; statusEl.textContent = "Audio Share Ended";
+                    }
+                };
+
+                liveSrc = audioCtx.createMediaStreamSource(new MediaStream(audioTracks));
+                analyser.disconnect();
+                liveSrc.connect(eqFilters[0]);
+                analyser.connect(destNode);
+                activeSourceType = 'direct';
+                this.classList.add('active');
+                this.textContent = "Direct Audio LIVE (Stop)";
+                statusEl.textContent = "LIVE: Direct VDJ / System Sound Linked";
+            } catch (err) {
+                statusEl.textContent = "Tick 'Share system audio' in popup";
+            }
+        };
+
+        let playlist = [], trackIdx = 0;
+        const playlistBox = document.getElementById('playlistBox');
+
+        function renderPlaylistUI() {
+            if (playlist.length <= 1) { playlistBox.style.display = 'none'; return; }
+            playlistBox.style.display = 'block';
+            playlistBox.innerHTML = playlist.map((f, idx) =>
+                `<div class="track-item ${idx === trackIdx ? 'active' : ''}" data-idx="${idx}">${idx + 1}. ${f.name}</div>`
+            ).join('');
+            playlistBox.querySelectorAll('.track-item').forEach(el => {
+                el.onclick = () => loadTrack(+el.dataset.idx);
+            });
+        }
+
+        function loadTrack(idx) {
+            if (!playlist.length) return;
+            trackIdx = (idx + playlist.length) % playlist.length;
+            stopAllLiveAudio();
+            initAudio();
+
+            if (!fileSrc) fileSrc = audioCtx.createMediaElementSource(player);
+            fileSrc.disconnect();
+            analyser.disconnect();
+            fileSrc.connect(eqFilters[0]);
+            analyser.connect(audioCtx.destination);
+            analyser.connect(destNode);
+
+            player.src = URL.createObjectURL(playlist[trackIdx]);
+            player.style.display = 'block';
+            activeSourceType = 'file';
+            statusEl.textContent = `[${trackIdx + 1}/${playlist.length}] ${playlist[trackIdx].name}`;
+            renderPlaylistUI();
+            player.play().catch(() => statusEl.textContent = "Press Play on audio player!");
+        }
+
+        document.getElementById('audioFile').onchange = e => {
+            if (e.target.files.length) {
+                playlist = Array.from(e.target.files);
+                loadTrack(0);
+            }
+        };
+        player.onended = () => loadTrack(state.shuffle ? Math.floor(Math.random() * playlist.length) : trackIdx + 1);
+        document.getElementById('prevBtn').onclick = () => loadTrack(trackIdx - 1);
+        document.getElementById('nextBtn').onclick = () => loadTrack(state.shuffle ? Math.floor(Math.random() * playlist.length) : trackIdx + 1);
+
+        document.getElementById('micBtn').onclick = async function() {
+            if (activeSourceType === 'mic') { stopAllLiveAudio(); activeSourceType = 'none'; statusEl.textContent = "Mic Stopped"; return; }
+            try {
+                stopAllLiveAudio(); player.pause(); player.style.display = 'none';
+                initAudio();
+                liveStream = await navigator.mediaDevices.getUserMedia({ audio: true });
+                liveSrc = audioCtx.createMediaStreamSource(liveStream);
+                analyser.disconnect();
+                liveSrc.connect(eqFilters[0]);
+                analyser.connect(destNode);
+                activeSourceType = 'mic';
+                this.classList.add('active');
+                statusEl.textContent = "LIVE: Microphone Input Active";
+            } catch (err) { statusEl.textContent = "Error: Mic Permission Denied"; }
+        };
+
+        document.getElementById('toneBtn').onclick = function() {
+            if (activeSourceType === 'synth') { stopAllLiveAudio(); activeSourceType = 'none'; statusEl.textContent = "Synth Stopped"; return; }
+            stopAllLiveAudio(); player.pause(); player.style.display = 'none';
+            initAudio();
+            oscNode = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            oscNode.type = 'sawtooth';
+            oscNode.frequency.value = 55;
+            gain.gain.value = 0.25;
+            oscNode.connect(gain);
+            analyser.disconnect();
+            gain.connect(eqFilters[0]);
+            analyser.connect(audioCtx.destination);
+            analyser.connect(destNode);
+            oscNode.start();
+            activeSourceType = 'synth';
+            this.classList.add('active');
+            statusEl.textContent = "LIVE: 55Hz Sub-Bass Test Synth";
+
+            const synthTimer = setInterval(() => {
+                if (activeSourceType !== 'synth' || !oscNode) { clearInterval(synthTimer); return; }
+                const notes = [55, 55, 65.41, 73.42, 82.41, 55, 49.0];
+                oscNode.frequency.setValueAtTime(notes[Math.floor(Math.random() * notes.length)], audioCtx.currentTime);
+            }, 250);
+        };
+
+        // ================= 4B. MIDI LEARN ENGINE =================
+        let midiLearnActive = false;
+        let armedControlId = null;
+        let midiMappings = JSON.parse(localStorage.getItem('csync_pro_midi_map') || '{}');
+
+        const midiBtn = document.getElementById('midiBtn');
+        const midiLearnBtn = document.getElementById('midiLearnBtn');
+        const midiStatusBadge = document.getElementById('midiStatusBadge');
+
+        function updateMidiBadge() {
+            const count = Object.keys(midiMappings).length;
+            midiStatusBadge.textContent = `${count} MAPPED`;
+        }
+        updateMidiBadge();
+
+        midiLearnBtn.onclick = () => {
+            midiLearnActive = !midiLearnActive;
+            document.body.classList.toggle('midi-learning', midiLearnActive);
+            midiLearnBtn.textContent = midiLearnActive ? "MIDI Learn: ON" : "MIDI Learn: OFF";
+            midiLearnBtn.classList.toggle('active', midiLearnActive);
+            if (!midiLearnActive && armedControlId) {
+                document.querySelectorAll('.midi-armed').forEach(el => el.classList.remove('midi-armed'));
+                armedControlId = null;
+            }
+            statusEl.textContent = midiLearnActive ? "MIDI Learn: Click a UI control, then move a MIDI knob/pad" : "MIDI Learn Exited";
+        };
+
+        document.getElementById('clearMidiBtn').onclick = () => {
+            midiMappings = {};
+            localStorage.removeItem('titan_vj_midi_map');
+            updateMidiBadge();
+            statusEl.textContent = "All MIDI Mappings Cleared";
+        };
+
+        document.querySelectorAll('[data-midi-id]').forEach(el => {
+            el.addEventListener('click', e => {
+                if (!midiLearnActive) return;
+                e.stopPropagation();
+                document.querySelectorAll('.midi-armed').forEach(x => x.classList.remove('midi-armed'));
+                armedControlId = el.dataset.midiId;
+                el.classList.add('midi-armed');
+                statusEl.textContent = `Armed [${armedControlId}] — Move MIDI knob or press pad...`;
+            }, true);
+        });
+
+        function applyMidiValue(controlId, normVal, isTrigger) {
+            const el = document.querySelector(`[data-midi-id="${controlId}"]`);
+            if (!el) return;
+            if (el.tagName === 'INPUT' && el.type === 'range') {
+                const min = parseFloat(el.min), max = parseFloat(el.max);
+                el.value = min + normVal * (max - min);
+                el.dispatchEvent(new Event('input'));
+            } else if (el.tagName === 'BUTTON' && isTrigger) {
+                el.click();
+            }
+        }
+
+        midiBtn.onclick = async () => {
+            if (!navigator.requestMIDIAccess) { statusEl.textContent = "Web MIDI not supported"; return; }
+            try {
+                const access = await navigator.requestMIDIAccess();
+                let count = 0;
+                access.inputs.forEach(input => {
+                    count++;
+                    input.onmidimessage = (msg) => {
+                        const [statusByte, data1, data2] = msg.data;
+                        const cmd = statusByte & 0xf0;
+                        const ch = statusByte & 0x0f;
+                        const isCC = cmd === 176;
+                        const isNoteOn = cmd === 144 && data2 > 0;
+                        if (!isCC && !isNoteOn) return;
+
+                        const sig = `${isCC ? 'CC' : 'NOTE'}_${ch}_${data1}`;
+
+                        if (midiLearnActive && armedControlId) {
+                            midiMappings[sig] = armedControlId;
+                            localStorage.setItem('csync_pro_midi_map', JSON.stringify(midiMappings));
+                            updateMidiBadge();
+                            statusEl.textContent = `Mapped ${sig} → ${armedControlId}`;
+                            document.querySelectorAll('.midi-armed').forEach(x => x.classList.remove('midi-armed'));
+                            armedControlId = null;
+                            return;
+                        }
+
+                        if (midiMappings[sig]) {
+                            applyMidiValue(midiMappings[sig], data2 / 127, isNoteOn || (isCC && data2 > 64));
+                        } else if (isNoteOn) {
+                            // Default fallback drum-pad mapping if unmapped
+                            const fxs = ['shock', 'flash', 'warp', 'spin', 'glitch', 'sparks', 'zoom', 'rand'];
+                            triggerFX(fxs[data1 % fxs.length]);
+                        }
+                    };
+                });
+                midiBtn.textContent = count > 0 ? `MIDI: ${count} DEV` : "MIDI: NONE";
+                midiBtn.classList.toggle('active', count > 0);
+                statusEl.textContent = count > 0 ? `Connected ${count} MIDI device(s)` : "No USB MIDI device found";
+            } catch (e) { statusEl.textContent = "MIDI access blocked"; }
+        };
+
+        // ================= 5. COLOR THEMES & SPRITE LIGHTING =================
+        function resolveThemeHSL(baseHue, offset = 0, sat = 95, light = 62) {
+            let h = (baseHue + offset) % 360;
+            if (h < 0) h += 360;
+            switch (state.theme) {
+                case 1: h = 295 + ((baseHue + offset) % 65); break;
+                case 2: h = 10 + ((baseHue * 0.14 + offset * 0.14) % 38); break;
+                case 3: h = 122 + ((offset * 0.14) % 28); sat = 90; break;
+                case 4: h = 192 + ((offset * 0.18) % 42); break;
+                case 5: h = 40 + ((offset * 0.1) % 16); sat = 92; break;
+                case 6: h = 268 + ((offset * 0.18) % 38); break;
+                case 7: h = 184 + ((offset * 0.1) % 24); light = 74; break;
+                case 8: h = 315 + ((offset * 0.22) % 58); break;
+                case 9: h = 84 + ((offset * 0.14) % 28); break;
+                case 10: h = 348 + ((offset * 0.1) % 18); break;
+                case 11: h = 235 + ((baseHue + offset) % 85); break;
+                case 12: h = 292 + ((offset * 0.25) % 72); break;
+                case 13: h = 8 + ((offset * 0.14) % 28); break;
+                case 14: h = 135 + ((baseHue + offset) % 65); break;
+                case 15: sat = 0; light = 52 + (offset % 42); break;
+                case 16: h = 225 + ((offset * 0.14) % 32); break;
+                case 17: h = 28 + ((offset * 0.14) % 24); break;
+                case 18: h = 140 + ((offset * 0.14) % 28); break;
+                case 19: sat = 0; light = (Math.floor(baseHue / 20) % 2 === 0) ? 94 : 28; break;
+            }
+            return { h: Math.round(h), s: sat, l: Math.round(light) };
+        }
+
+        function getThemeColor(baseHue, offset = 0, sat = 95, light = 62, alpha = 1) {
+            const c = resolveThemeHSL(baseHue, offset, sat, light);
+            return `hsla(${c.h}, ${c.s}%, ${c.l}%, ${alpha})`;
+        }
+
+        function drawGlowOrb(x, y, radius, baseHue, offset, sat, light, alpha) {
+            if (alpha <= 0.02 || radius <= 0.5) return;
+            const c = resolveThemeHSL(baseHue, offset, sat, light);
+            if (!gfx.glow) {
+                ctx.fillStyle = `hsla(${c.h}, ${c.s}%, ${c.l}%, ${alpha})`;
+                ctx.beginPath();
+                ctx.arc(x, y, Math.max(1.2, radius * 0.45), 0, Math.PI * 2);
+                ctx.fill();
+                return;
+            }
+            const bucketH = Math.round(c.h / 6) * 6;
+            const sprite = getGlowSprite(bucketH, c.s, c.l);
+            ctx.globalAlpha = Math.min(1, alpha);
+            ctx.drawImage(sprite, x - radius, y - radius, radius * 2, radius * 2);
+            ctx.globalAlpha = 1;
+        }
+
+        function depthFade(z) {
+            return 1 - Math.max(0, Math.min(0.82, (z + 250) / 1400));
+        }
+
+        // ================= 6. FX PADS & AUTO-PILOT PLAYLIST BANK =================
+        let manualFlash = 0, manualGlitch = 0, manualZoomPunch = 0, manualSpinBoost = 0;
+        const shockwaves = [], sparks = [];
+        let presetPlaylistBank = [];
+
+        document.getElementById('addPlaylistSlotBtn').onclick = () => {
+            presetPlaylistBank.push({ mode: state.mode, theme: state.theme, mirror: state.mirror });
+            document.getElementById('presetBankStatus').textContent = `Playlist Bank: ${presetPlaylistBank.length} Saved Scene(s)`;
+            statusEl.textContent = `Added Scene #${state.mode + 1} to Auto-Pilot Bank`;
+        };
+
+        function triggerFX(fx) {
+            const cx = width / 2, cy = height / 2;
+            const hue = (performance.now() * 0.1) % 360;
+            if (fx === 'shock') shockwaves.push({ r: 95 * state.zoom, alpha: 0.9, hue });
+            else if (fx === 'flash') manualFlash = 0.72;
+            else if (fx === 'warp') stars.forEach(s => s.z = Math.max(20, s.z - 520));
+            else if (fx === 'spin') manualSpinBoost = 0.22;
+            else if (fx === 'glitch') manualGlitch = 18;
+            else if (fx === 'sparks') {
+                const count = Math.round(45 * gfx.particleMult);
+                for (let i = 0; i < count; i++) {
+                    const a = Math.random() * Math.PI * 2;
+                    const spd = (4 + Math.random() * 13) * state.zoom;
+                    sparks.push({ x: cx, y: cy, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 1.0, hue });
+                }
+            } else if (fx === 'zoom') manualZoomPunch = 0.38;
+            else if (fx === 'rand') {
+                state.mode = Math.floor(Math.random() * MODES.length);
+                state.theme = Math.floor(Math.random() * THEMES.length);
+                modeSelect.value = state.mode;
+                themeSelect.value = state.theme;
+            }
+        }
+        document.querySelectorAll('.pad').forEach(btn => btn.onclick = () => triggerFX(btn.dataset.fx));
+
+        window.addEventListener('keydown', e => {
+            if (['INPUT','TEXTAREA','SELECT'].includes(document.activeElement.tagName) || e.ctrlKey || e.metaKey || e.altKey) return;
+            const k = e.key.toLowerCase();
+            if (k === 'escape') { panicReset(); closeModal('glslModal'); closeModal('helpModal'); }
+            else if (k === 'b') setBlackout(!blackout);
+            else if (k === '?' || (e.shiftKey && k === '/')) openModal('helpModal');
+            else if (e.code === 'Space' && player.src) { e.preventDefault(); player.paused ? player.play() : player.pause(); }
+            else if (k === 'h') toggleUI();
+            else if (k === 'f') {
+                if (!document.fullscreenElement) document.documentElement.requestFullscreen();
+                else document.exitFullscreen();
+            } else if (k >= '1' && k <= '8') {
+                const fxs = ['shock', 'flash', 'warp', 'spin', 'glitch', 'sparks', 'zoom', 'rand'];
+                triggerFX(fxs[parseInt(k) - 1]);
+            }
+        });
+
+        // ================= 7. RECORDING & PRESETS (MASTER COMPOSITOR) =================
+        let mediaRecorder, recChunks = [], isRec = false;
+        const recBtn = document.getElementById('recBtn');
+        recBtn.onclick = () => {
+            if (!isRec) {
+                initAudio();
+                const vStream = masterCanvas.captureStream(60);
+                const combined = new MediaStream([...vStream.getVideoTracks(), ...destNode.stream.getAudioTracks()]);
+                recChunks = [];
+
+                const mimeTypes = ['video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+                const supportedMime = mimeTypes.find(m => MediaRecorder.isTypeSupported(m)) || '';
+                mediaRecorder = supportedMime ? new MediaRecorder(combined, { mimeType: supportedMime }) : new MediaRecorder(combined);
+
+                mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recChunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `CSYNC_PRO_${Date.now()}.webm`;
+                    a.click();
+                    setTimeout(() => URL.revokeObjectURL(url), 5000);
+                };
+                mediaRecorder.start();
+                isRec = true;
+                recBtn.textContent = "STOP & SAVE";
+                recBtn.classList.add('active');
+            } else {
+                mediaRecorder.stop();
+                isRec = false;
+                recBtn.textContent = "REC HD Video";
+                recBtn.classList.remove('active');
+            }
+        };
+
+        document.getElementById('snapBtn').onclick = () => {
+            const a = document.createElement('a');
+            a.href = masterCanvas.toDataURL('image/png');
+            a.download = `C-SYNC PRO_PRO_${Date.now()}.png`;
+            a.click();
+        };
+
+        document.getElementById('savePresetBtn').onclick = () => {
+            state.gfxLevel = currentGfxKey;
+            localStorage.setItem('titan_vj_pro_preset', JSON.stringify(state));
+            statusEl.textContent = "Studio Preset Saved!";
+        };
+        document.getElementById('loadPresetBtn').onclick = () => {
+            const saved = localStorage.getItem('titan_vj_pro_preset');
+            if (saved) {
+                Object.assign(state, JSON.parse(saved));
+                modeSelect.value = state.mode; themeSelect.value = state.theme;
+                document.getElementById('sens').value = state.sens;
+                document.getElementById('zoom').value = state.zoom;
+                document.getElementById('spin').value = state.spin;
+                document.getElementById('trail').value = state.trail;
+                document.getElementById('particleCount').value = state.particleCount;
+                document.getElementById('particleSize').value = state.particleSize;
+                document.getElementById('particleReact').value = state.particleReact;
+                if (state.gfxLevel) setGraphicsQuality(state.gfxLevel);
+                statusEl.textContent = "Studio Preset Loaded!";
+            } else statusEl.textContent = "No Saved Preset Found";
+        };
+
+        // ================= 8. MOUSE + TOUCH 3D ORBIT CAMERA =================
+        let isDrag = false, lastMX = 0, lastMY = 0, velX = 0.0035, velY = 0.0065;
+        const startDrag = (x, y) => { isDrag = true; lastMX = x; lastMY = y; };
+        const moveDrag = (x, y) => {
+            if (!isDrag) return;
+            velY = (x - lastMX) * 0.0024;
+            velX = (y - lastMY) * 0.0024;
+            lastMX = x; lastMY = y;
+        };
+        canvas.addEventListener('mousedown', e => startDrag(e.clientX, e.clientY));
+        window.addEventListener('mouseup', () => isDrag = false);
+        window.addEventListener('mousemove', e => moveDrag(e.clientX, e.clientY));
+
+        canvas.addEventListener('touchstart', e => {
+            if (e.touches.length === 1) startDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+        window.addEventListener('touchend', () => isDrag = false);
+        window.addEventListener('touchmove', e => {
+            if (e.touches.length === 1) moveDrag(e.touches[0].clientX, e.touches[0].clientY);
+        }, { passive: true });
+
+        window.addEventListener('wheel', e => {
+            state.zoom = Math.max(0.4, Math.min(2.5, state.zoom - e.deltaY * 0.0005));
+            document.getElementById('zoom').value = state.zoom;
+        }, { passive: true });
+
+        // ================= 9. 28 VISUAL MODES RENDERER =================
+        const matrixCols = Array.from({ length: 65 }, () => Math.random() * height);
+        const swarmDrones = Array.from({ length: 140 }, () => ({
+            a: Math.random() * Math.PI * 2, b: Math.random() * Math.PI * 2,
+            dist: 75 + Math.random() * 155, spd: 0.008 + Math.random() * 0.018
+        }));
+
+        let lastTime = performance.now(), frames = 0;
+        let angleX = 0.22, angleY = 0, lastBass = 0, beatCount = 0, bankIdx = 0;
+        let tunnelZ = 0, terrainZ = 0;
+
+        const fpsBadge = document.getElementById('fpsBadge');
+        const hudFps = document.getElementById('hudFps');
+        const hudGpu = document.getElementById('hudGpu');
+        const perfDot = document.getElementById('perfDot');
+
+        function renderVisualMode(now, cx, cy, bass, mid, treble, baseHue, fov, isPlaying) {
+            const cosX = Math.cos(angleX), sinX = Math.sin(angleX);
+            const cosY = Math.cos(angleY), sinY = Math.sin(angleY);
+            const zLevel = state.zoom + manualZoomPunch + beatPulse * 0.06;
+
+            const proj3D = (x, y, z) => {
+                const x1 = x * cosY - z * sinY, z1 = z * cosY + x * sinY;
+                const y2 = y * cosX - z1 * sinX, z2 = z1 * cosX + y * sinX;
+                const d = fov / (fov + z2 + 300);
+                return { x: x1 * d + cx, y: y2 * d + cy, z: z2, d };
+            };
+
+            ctx.save();
+            ctx.globalCompositeOperation = gfx.glow ? 'lighter' : 'source-over';
+            const m = state.mode;
+
+            if (m === 0 || m === 1 || m === 2 || m === 15) {
+                const projected = new Array(spherePts.length);
+                for (let i = 0; i < spherePts.length; i++) {
+                    const p = spherePts[i];
+                    const freq = isPlaying ? Math.min(1.6, (dataArray[(p.r * 5 + p.s) % 120] / 255) * state.sens) : 0.08 * Math.sin(now * 0.002 + i);
+                    const spike = (m === 15 && i % 3 === 0) ? freq * 1.55 : freq * 0.85;
+                    const sc = 1 + spike + (bass / 255) * 0.22;
+                    const pt = proj3D(p.bx * sc, p.by * sc, p.bz * sc);
+                    pt.freq = Math.max(0, freq);
+                    pt.fade = depthFade(pt.z);
+                    projected[i] = pt;
+                }
+
+                drawGlowOrb(cx, cy, (115 + (bass / 255) * 95) * zLevel, baseHue, 0, 95, 72, 0.24);
+
+                if (m === 0 || m === 1 || m === 15) {
+                    ctx.lineWidth = m === 1 ? 1.6 : 1.1;
+                    for (let r = 0; r < rings; r++) {
+                        ctx.beginPath();
+                        const samplePt = projected[r * segs];
+                        ctx.strokeStyle = getThemeColor(baseHue, r * 6, 95, 62, (m === 1 ? 0.42 : 0.34) * samplePt.fade);
+                        for (let s = 0; s < segs; s++) {
+                            const p1 = projected[r * segs + s];
+                            const p2 = projected[r * segs + ((s + 1) % segs)];
+                            if (p1 && p2) { ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); }
+                        }
+                        ctx.stroke();
+                    }
+                }
+
+                if (m === 0 || m === 2 || m === 15) {
+                    const sorted = projected.slice().sort((a, b) => b.z - a.z);
+                    for (let i = 0; i < sorted.length; i++) {
+                        const pt = sorted[i];
+                        if (pt.z > 220) continue;
+                        const sz = Math.max(1.6, (m === 2 ? 4.8 : 2.2 + pt.freq * 4.2) * pt.d);
+                        drawGlowOrb(pt.x, pt.y, sz * 2.8, baseHue, pt.freq * 85, 95, 76, 0.75 * pt.fade);
+                    }
+                }
+
+                if (m === 1) {
+                    drawGlowOrb(cx, cy, (68 + (bass / 255) * 90) * zLevel, baseHue, 0, 95, 82, 0.75);
+                }
+            } else if (m === 3) {
+                const count = Math.round(48 * Math.min(1.5, gfx.particleMult));
+                const nodes = [];
+                for (let i = 0; i < count; i++) {
+                    const y = (i - count / 2) * (480 / count);
+                    const twist = i * 0.24 + now * 0.0028;
+                    const freq = isPlaying ? Math.min(1.2, (dataArray[i % 90] / 255) * state.sens) : 0.12;
+                    const r = (85 + freq * 72) * zLevel;
+                    const a = proj3D(Math.cos(twist) * r, y * zLevel, Math.sin(twist) * r);
+                    const b = proj3D(Math.cos(twist + Math.PI) * r, y * zLevel, Math.sin(twist + Math.PI) * r);
+                    nodes.push({ a, b, i });
+                }
+                nodes.sort((p, q) => Math.max(q.a.z, q.b.z) - Math.max(p.a.z, p.b.z));
+                nodes.forEach(({ a, b, i }) => {
+                    const f = Math.min(depthFade(a.z), depthFade(b.z));
+                    ctx.strokeStyle = getThemeColor(baseHue, i * 5, 95, 62, 0.45 * f);
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+                    drawGlowOrb(a.x, a.y, 11 * a.d, baseHue, i * 5, 95, 75, 0.8 * depthFade(a.z));
+                    drawGlowOrb(b.x, b.y, 11 * b.d, baseHue, i * 5 + 120, 95, 75, 0.8 * depthFade(b.z));
+                });
+            } else if (m === 4) {
+                tunnelZ = (tunnelZ + 4 + (bass / 255) * 18) % 100;
+                for (let z = 1400; z >= 100; z -= 100) {
+                    const cz = z - tunnelZ;
+                    const sc = (360 * zLevel) / cz;
+                    const r = (180 + (bass / 255) * 60) * sc;
+                    const alpha = Math.max(0, 1 - cz / 1500) * 0.72;
+                    ctx.strokeStyle = getThemeColor(baseHue, cz * 0.2, 95, 64, alpha);
+                    ctx.lineWidth = Math.max(1, 2.6 * sc);
+                    ctx.beginPath();
+                    for (let s = 0; s <= 8; s++) {
+                        const a = (s / 8) * Math.PI * 2 + cz * 0.002 + angleY;
+                        const px = cx + Math.cos(a) * r, py = cy + Math.sin(a) * r;
+                        s === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+                }
+            } else if (m === 5) {
+                const coreR = (62 + (bass / 255) * 32) * zLevel;
+                drawGlowOrb(cx, cy, coreR * 2.5, baseHue, 0, 95, 68, 0.45);
+                const diskParticles = Math.round(220 * gfx.particleMult);
+                for (let i = 0; i < diskParticles; i++) {
+                    const a = (i * 0.17) + now * (0.001 + (i % 5) * 0.0004) + (bass / 255) * 0.45;
+                    const dist = (85 + (i % 190)) * zLevel;
+                    drawGlowOrb(cx + Math.cos(a) * dist, cy + Math.sin(a) * dist * 0.34, 7.5 * zLevel, baseHue, dist * 0.35, 95, 74, 0.65);
+                }
+                ctx.save();
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.fillStyle = '#03040a';
+                ctx.beginPath(); ctx.arc(cx, cy, coreR, 0, Math.PI * 2); ctx.fill();
+                ctx.restore();
+            } else if (m === 6) {
+                terrainZ = (terrainZ + 3 + (bass / 255) * 10) % 40;
+                drawGlowOrb(cx, cy - 25 * zLevel, 240 * zLevel, baseHue, 20, 90, 60, 0.18);
+                for (let r = 17; r >= 0; r--) {
+                    const z = 130 + r * 40 - terrainZ;
+                    const sc = fov / z;
+                    const fade = Math.max(0.12, 1 - r / 19);
+                    ctx.strokeStyle = getThemeColor(baseHue, r * 4, 95, 62, 0.7 * fade);
+                    ctx.lineWidth = 1.6;
+                    ctx.beginPath();
+                    for (let c = -13; c <= 13; c++) {
+                        const freq = isPlaying ? (dataArray[Math.abs(c * 3) % 90] / 255) * state.sens : 0.06 * Math.sin(c * 0.6 + now * 0.003);
+                        const h = Math.abs(c) > 2 ? Math.max(0, freq) * 155 : 0;
+                        const px = cx + c * 55 * sc, py = cy + (135 - h) * sc;
+                        c === -13 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+                }
+            } else if (m === 7) {
+                const coreR = (30 + (bass / 255) * 24) * zLevel;
+                drawGlowOrb(cx, cy, coreR * 2.2, baseHue, 0, 95, 78, 0.8);
+                for (let orb = 0; orb < 4; orb++) {
+                    const tilt = (orb * Math.PI) / 4 + angleY;
+                    ctx.strokeStyle = getThemeColor(baseHue, orb * 45, 95, 64, 0.62);
+                    ctx.lineWidth = 2.2;
+                    ctx.beginPath();
+                    for (let a = 0; a <= Math.PI * 2 + 0.1; a += 0.12) {
+                        const rx = Math.cos(a) * (185 + (mid / 255) * 40) * zLevel;
+                        const ry = Math.sin(a) * 58 * zLevel;
+                        const px = cx + rx * Math.cos(tilt) - ry * Math.sin(tilt);
+                        const py = cy + rx * Math.sin(tilt) + ry * Math.cos(tilt);
+                        a === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+                    }
+                    ctx.stroke();
+                }
+            } else if (m === 8) {
+                drawGlowOrb(cx, cy, (90 + (bass / 255) * 70) * zLevel, baseHue, 0, 95, 75, 0.35);
+                const rays = Math.round(140 * Math.min(1.6, gfx.particleMult));
+                for (let i = 0; i < rays; i++) {
+                    const freq = isPlaying ? (dataArray[i % 110] / 255) * state.sens : 0.15;
+                    const phi = Math.acos(-1 + (2 * i) / rays);
+                    const theta = Math.sqrt(rays * Math.PI) * phi;
+                    const r = (65 + freq * 210) * zLevel;
+                    const pt = proj3D(r * Math.cos(theta) * Math.sin(phi), r * Math.sin(theta) * Math.sin(phi), r * Math.cos(phi));
+                    const f = depthFade(pt.z);
+                    ctx.strokeStyle = getThemeColor(baseHue, i * 2, 95, 64, 0.65 * f);
+                    ctx.lineWidth = 2;
+                    ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(pt.x, pt.y); ctx.stroke();
+                    drawGlowOrb(pt.x, pt.y, 10 * pt.d, baseHue, i * 2 + 30, 95, 75, 0.7 * f);
+                }
+            } else if (m === 9) {
+                ctx.font = "bold 15px monospace";
+                const colW = width / matrixCols.length;
+                for (let i = 0; i < matrixCols.length; i++) {
+                    const freq = isPlaying ? (dataArray[i % 80] / 255) * state.sens : 0.2;
+                    matrixCols[i] += 4 + freq * 18;
+                    if (matrixCols[i] > height) matrixCols[i] = 0;
+                    ctx.fillStyle = getThemeColor(baseHue, i * 3, 95, 68, 0.82);
+                    const char = String.fromCharCode(0x30A0 + ((i + Math.floor(now * 0.02)) % 96));
+                    ctx.fillText(char, i * colW, matrixCols[i]);
+                }
+            } else if (m === 10) {
+                const drawCube = (size) => {
+                    const s = size * zLevel;
+                    const v = [[-s,-s,-s],[s,-s,-s],[s,s,-s],[-s,s,-s],[-s,-s,s],[s,-s,s],[s,s,s],[-s,s,s]].map(p => proj3D(p[0], p[1], p[2]));
+                    const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+                    ctx.beginPath();
+                    edges.forEach(e => { ctx.moveTo(v[e[0]].x, v[e[0]].y); ctx.lineTo(v[e[1]].x, v[e[1]].y); });
+                    ctx.stroke();
+                    return v;
+                };
+                ctx.strokeStyle = getThemeColor(baseHue, 0, 95, 64, 0.82); ctx.lineWidth = 2.2;
+                const outer = drawCube(135 + (bass / 255) * 45);
+                ctx.strokeStyle = getThemeColor(baseHue, 120, 95, 72, 0.82);
+                const inner = drawCube(65 + (treble / 255) * 35);
+                ctx.beginPath();
+                for (let i = 0; i < 8; i++) { ctx.moveTo(outer[i].x, outer[i].y); ctx.lineTo(inner[i].x, inner[i].y); }
+                ctx.stroke();
+            } else if (m === 11) {
+                drawGlowOrb(cx, cy, 130 * zLevel, baseHue, 20, 90, 62, 0.16);
+                const armNodes = Math.round(60 * Math.min(1.5, gfx.particleMult));
+                for (let arm = 0; arm < 4; arm++) {
+                    for (let i = 1; i < armNodes; i++) {
+                        const freq = isPlaying ? (dataArray[i % 90] / 255) * state.sens : 0.12;
+                        const r = i * (230 / armNodes) * zLevel;
+                        const a = i * 0.14 + (arm * Math.PI) / 2 + angleY * 1.5;
+                        const pt = proj3D(Math.cos(a) * r, (freq - 0.5) * 45 * zLevel, Math.sin(a) * r);
+                        drawGlowOrb(pt.x, pt.y, (8 + freq * 9) * pt.d, baseHue, i * 4 + arm * 40, 95, 72, 0.72 * depthFade(pt.z));
+                    }
+                }
+            } else if (m === 12) {
+                const bars = [];
+                for (let gx = -4; gx <= 4; gx++) {
+                    for (let gz = -4; gz <= 4; gz++) {
+                        const idx = (Math.abs(gx) * 5 + Math.abs(gz)) % 90;
+                        const freq = isPlaying ? (dataArray[idx] / 255) * state.sens : 0.12;
+                        const h = (20 + freq * 190) * zLevel;
+                        const base = proj3D(gx * 45 * zLevel, 110 * zLevel, gz * 45 * zLevel);
+                        const top = proj3D(gx * 45 * zLevel, 110 * zLevel - h, gz * 45 * zLevel);
+                        bars.push({ idx, base, top });
+                    }
+                }
+                bars.sort((a, b) => b.base.z - a.base.z);
+                bars.forEach(({ idx, base, top }) => {
+                    const f = depthFade(base.z);
+                    ctx.strokeStyle = getThemeColor(baseHue, idx * 4, 95, 62, 0.78 * f);
+                    ctx.lineWidth = Math.max(2, 9 * base.d);
+                    ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(top.x, top.y); ctx.stroke();
+                });
+            } else if (m === 13) {
+                for (let r = 1; r <= 7; r++) {
+                    const freq = isPlaying ? (dataArray[r * 10] / 255) * state.sens : 0.12;
+                    const radRing = (r * 32 + freq * 45) * zLevel;
+                    ctx.strokeStyle = getThemeColor(baseHue, r * 25, 95, 64, 0.72);
+                    ctx.lineWidth = 2.8 + freq * 4.5;
+                    ctx.beginPath(); ctx.arc(cx, cy, radRing, 0, Math.PI * 2); ctx.stroke();
+                }
+            } else if (m === 14) {
+                const petals = 12;
+                for (let p = 0; p < petals; p++) {
+                    const freq = isPlaying ? (dataArray[p * 6] / 255) * state.sens : 0.15;
+                    const ang = (p / petals) * Math.PI * 2 + angleY;
+                    const len = (110 + freq * 130) * zLevel;
+                    ctx.strokeStyle = getThemeColor(baseHue, p * 30, 95, 66, 0.76);
+                    ctx.lineWidth = 2.4;
+                    ctx.beginPath();
+                    ctx.ellipse(cx + Math.cos(ang) * (len / 2), cy + Math.sin(ang) * (len / 2), len / 2, (25 + freq * 30) * zLevel, ang, 0, Math.PI * 2);
+                    ctx.stroke();
+                }
+            } else if (m === 16) {
+                for (let y = -120; y <= 120; y += 20) {
+                    const freq = isPlaying ? (dataArray[Math.abs(y) % 80] / 255) * state.sens : 0.12;
+                    const r = (Math.abs(y) * 1.3 + 25 + freq * 60) * zLevel;
+                    ctx.strokeStyle = getThemeColor(baseHue, y + 120, 95, 63, 0.68);
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    for (let a = 0; a <= Math.PI * 2 + 0.2; a += 0.3) {
+                        const pt = proj3D(Math.cos(a + angleY) * r, y * zLevel, Math.sin(a + angleY) * r);
+                        a === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+                    }
+                    ctx.stroke();
+                }
+            } else if (m === 17) {
+                ctx.strokeStyle = getThemeColor(baseHue, 0, 95, 58, 0.42);
+                ctx.lineWidth = 1.3;
+                const step = 45 * zLevel;
+                const shift = (now * 0.08 + bass * 0.5) % step;
+                ctx.beginPath();
+                for (let x = (cx % step) - step; x < width; x += step) { ctx.moveTo(x, 0); ctx.lineTo(x, height); }
+                for (let y = ((cy + shift) % step) - step; y < height; y += step) { ctx.moveTo(0, y); ctx.lineTo(width, y); }
+                ctx.stroke();
+            } else if (m === 18) {
+                drawGlowOrb(cx, cy, 85 * zLevel, baseHue, 0, 95, 72, 0.25);
+                for (let i = 0; i < 64; i++) {
+                    const freq = isPlaying ? (dataArray[i] / 255) * state.sens : 0.12;
+                    const a = (i / 64) * Math.PI * 2 + angleY;
+                    const r1 = 62 * zLevel, r2 = (82 + freq * 240) * zLevel;
+                    ctx.strokeStyle = getThemeColor(baseHue, i * 5, 95, 66, 0.8);
+                    ctx.lineWidth = 2.8;
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+                    ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+                    ctx.stroke();
+                }
+            } else if (m === 19) {
+                for (let r = -5; r <= 5; r++) {
+                    ctx.beginPath();
+                    ctx.strokeStyle = getThemeColor(baseHue, (r + 5) * 20, 95, 63, 0.72);
+                    ctx.lineWidth = 2;
+                    for (let c = -8; c <= 8; c++) {
+                        const freq = isPlaying ? (dataArray[Math.abs(c * 4 + r) % 90] / 255) * state.sens : 0.05;
+                        const y = (Math.sin(c * 0.5 + now * 0.004) * 35 - freq * 90) * zLevel;
+                        const pt = proj3D(c * 35 * zLevel, y, r * 35 * zLevel);
+                        c === -8 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+                    }
+                    ctx.stroke();
+                }
+            } else if (m === 20) {
+                ctx.beginPath();
+                for (let i = 0; i <= 120; i++) {
+                    const t = (i / 120) * Math.PI * 2;
+                    const freq = isPlaying ? (dataArray[i % 80] / 255) * state.sens : 0.12;
+                    const sc = (180 + freq * 70) * zLevel;
+                    const denom = 1 + Math.sin(t) * Math.sin(t);
+                    const pt = proj3D((sc * Math.cos(t)) / denom, (sc * Math.sin(t) * Math.cos(t)) / denom, Math.sin(t * 3 + now * 0.003) * 45 * zLevel);
+                    ctx.strokeStyle = getThemeColor(baseHue, i * 3, 95, 66, 0.85);
+                    ctx.lineWidth = 3;
+                    i === 0 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+                }
+                ctx.stroke();
+            } else if (m === 21) {
+                const limit = Math.min(swarmDrones.length, Math.round(90 * gfx.particleMult));
+                for (let i = 0; i < limit; i++) {
+                    const d = swarmDrones[i];
+                    const freq = isPlaying ? (dataArray[i % 90] / 255) * state.sens : 0.12;
+                    d.a += d.spd + freq * 0.045; d.b += d.spd * 0.7;
+                    const r = (d.dist + freq * 80) * zLevel;
+                    const pt = proj3D(Math.cos(d.a) * Math.sin(d.b) * r, Math.cos(d.b) * r, Math.sin(d.a) * Math.sin(d.b) * r);
+                    drawGlowOrb(pt.x, pt.y, (10 + freq * 12) * pt.d, baseHue, i * 4, 95, 72, 0.75 * depthFade(pt.z));
+                }
+            } else if (m === 22) {
+                const hexR = 38 * zLevel;
+                for (let row = -3; row <= 3; row++) {
+                    for (let col = -4; col <= 4; col++) {
+                        const idx = (Math.abs(row) * 7 + Math.abs(col)) % 90;
+                        const freq = isPlaying ? (dataArray[idx] / 255) * state.sens : 0.12;
+                        const hx = cx + col * hexR * 1.7 + (row % 2) * hexR * 0.85;
+                        const hy = cy + row * hexR * 1.5;
+                        const r = hexR * (0.4 + freq * 0.8);
+                        ctx.strokeStyle = getThemeColor(baseHue, idx * 5, 95, 63, 0.72);
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        for (let s = 0; s <= 6; s++) {
+                            const a = (s / 6) * Math.PI * 2;
+                            s === 0 ? ctx.moveTo(hx + Math.cos(a) * r, hy + Math.sin(a) * r) : ctx.lineTo(hx + Math.cos(a) * r, hy + Math.sin(a) * r);
+                        }
+                        ctx.stroke();
+                    }
+                }
+            } else if (m === 23) {
+                const maxR = 230 * zLevel;
+                ctx.strokeStyle = getThemeColor(baseHue, 0, 95, 58, 0.42); ctx.lineWidth = 1.5;
+                for (let c = 1; c <= 4; c++) { ctx.beginPath(); ctx.arc(cx, cy, (maxR / 4) * c, 0, Math.PI * 2); ctx.stroke(); }
+                const sweep = now * 0.003;
+                ctx.strokeStyle = getThemeColor(baseHue, 40, 95, 72, 0.9); ctx.lineWidth = 3;
+                ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + Math.cos(sweep) * maxR, cy + Math.sin(sweep) * maxR); ctx.stroke();
+            } else if (m === 24) {
+                ctx.beginPath();
+                ctx.strokeStyle = getThemeColor(baseHue, 0, 95, 66, 0.82); ctx.lineWidth = 2.5;
+                const k = 5 + Math.floor((bass / 255) * 4);
+                for (let a = 0; a <= Math.PI * 2; a += 0.02) {
+                    const freq = isPlaying ? (dataArray[Math.floor((a / (Math.PI * 2)) * 80)] / 255) * state.sens : 0.2;
+                    const r = (Math.cos(k * a) * (150 + freq * 110)) * zLevel;
+                    const px = cx + Math.cos(a + angleY) * r, py = cy + Math.sin(a + angleY) * r;
+                    a === 0 ? ctx.moveTo(px, py) : ctx.lineTo(px, py);
+                }
+                ctx.stroke();
+            } else if (m === 25) {
+                const steps = 180;
+                ctx.lineWidth = 2.6;
+                for (let i = 0; i < steps; i++) {
+                    const t1 = (i / steps) * Math.PI * 2;
+                    const t2 = ((i + 1) / steps) * Math.PI * 2;
+                    const freq = isPlaying ? (dataArray[i % 90] / 255) * state.sens : 0.14;
+                    const scale = (72 + freq * 38) * zLevel;
+                    const p1 = proj3D(
+                        (2 + Math.cos(3 * t1)) * Math.cos(2 * t1) * scale,
+                        (2 + Math.cos(3 * t1)) * Math.sin(2 * t1) * scale,
+                        Math.sin(3 * t1) * scale
+                    );
+                    const p2 = proj3D(
+                        (2 + Math.cos(3 * t2)) * Math.cos(2 * t2) * scale,
+                        (2 + Math.cos(3 * t2)) * Math.sin(2 * t2) * scale,
+                        Math.sin(3 * t2) * scale
+                    );
+                    ctx.strokeStyle = getThemeColor(baseHue, i * 2, 95, 65, 0.8 * depthFade(p1.z));
+                    ctx.beginPath(); ctx.moveTo(p1.x, p1.y); ctx.lineTo(p2.x, p2.y); ctx.stroke();
+                }
+            } else if (m === 26) {
+                const bars = 64;
+                const span = Math.min(width * 0.72, 760) * zLevel;
+                const startX = cx - span / 2;
+                const barW = (span / bars) * 0.72;
+                for (let i = 0; i < bars; i++) {
+                    const freq = isPlaying ? (dataArray[i % 100] / 255) * state.sens : 0.12;
+                    const bh = (18 + freq * 195) * zLevel;
+                    const bx = startX + (i / bars) * span;
+                    ctx.fillStyle = getThemeColor(baseHue, i * 4, 95, 64, 0.82);
+                    ctx.fillRect(bx, cy - bh, barW, bh);
+                    ctx.fillStyle = getThemeColor(baseHue, i * 4 + 40, 95, 52, 0.35);
+                    ctx.fillRect(bx, cy + 4, barW, bh * 0.65);
+                }
+            } else if (m === 27) {
+                for (let layer = 0; layer < 5; layer++) {
+                    ctx.beginPath();
+                    ctx.strokeStyle = getThemeColor(baseHue, layer * 35, 95, 66, 0.78);
+                    ctx.lineWidth = 2.4;
+                    for (let x = -320; x <= 320; x += 8) {
+                        const idx = Math.abs(Math.floor(x / 6)) % 95;
+                        const freq = isPlaying ? (dataArray[idx] / 255) * state.sens : 0.15;
+                        const y = Math.sin(x * 0.02 + now * 0.005 + layer) * (40 + freq * 140);
+                        const pt = proj3D(x * zLevel, y * zLevel, (layer - 2) * 55 * zLevel);
+                        x === -320 ? ctx.moveTo(pt.x, pt.y) : ctx.lineTo(pt.x, pt.y);
+                    }
+                    ctx.stroke();
+                }
+            }
+
+            ctx.restore();
+        }
+
+        // ================= 10. MASTER COMPOSITOR & OVERLAY PASS =================
+        function compositeMasterFrame(baseHue, bass) {
+            const mw = masterCanvas.width;
+            const mh = masterCanvas.height;
+
+            // 1. Background / WebGL2 Shader + WebGL2 3D Particle Layer
+            if (state.shaderBg && gl) {
+                mctx.drawImage(glCanvas, 0, 0, mw, mh);
+            } else {
+                mctx.fillStyle = '#03040a';
+                mctx.fillRect(0, 0, mw, mh);
+            }
+
+            // 2. Deck A (2D Vector / Sprite 3D Engine)
+            const deckAAlpha = 1 - Math.max(0, (state.abMix - 0.5) * 1.3);
+            if (deckAAlpha > 0.01) {
+                mctx.save();
+                mctx.globalAlpha = deckAAlpha;
+                mctx.drawImage(canvas, 0, 0, mw, mh);
+                mctx.restore();
+            }
+
+            // 3. Deck B (Local Video / GIF / Image / Live Webcam Layer)
+            const mediaSrc = (deckBVideo && deckBVideo.readyState >= 2) ? deckBVideo : (deckBImage && deckBImage.complete ? deckBImage : null);
+            if (mediaSrc && state.abMix > 0.01) {
+                mctx.save();
+                mctx.globalAlpha = state.abMix;
+                mctx.globalCompositeOperation = state.mediaBlend;
+                mctx.drawImage(mediaSrc, 0, 0, mw, mh);
+                mctx.restore();
+            }
+
+            // 4. Custom PNG Logo & Live Stage Text Overlay (Synced to Projector, Rec, and Main View)
+            const hasLogo = customLogoImg && customLogoImg.complete && customLogoImg.naturalWidth > 0;
+            const hasText = state.djText.trim() !== "";
+            if ((hasLogo || hasText) && state.overlayOpacity > 0.01) {
+                mctx.save();
+                mctx.globalAlpha = state.overlayOpacity;
+                mctx.globalCompositeOperation = state.overlayBlend;
+
+                const pulseScale = state.logoPulse ? (1 + (bass / 255) * 0.14 + beatPulse * 0.08) : 1.0;
+                const scaleFactor = state.overlaySize * pulseScale * dpr;
+
+                let ox = mw / 2, oy = mh - 70 * dpr;
+                if (state.overlayPos === 'center') { ox = mw / 2; oy = mh / 2; }
+                else if (state.overlayPos === 'top') { ox = mw / 2; oy = 85 * dpr; }
+                else if (state.overlayPos === 'top-left') { ox = 160 * dpr; oy = 85 * dpr; }
+                else if (state.overlayPos === 'top-right') { ox = mw - 160 * dpr; oy = 85 * dpr; }
+
+                if (hasLogo) {
+                    const maxLogoW = 220 * scaleFactor;
+                    const aspect = customLogoImg.naturalHeight / customLogoImg.naturalWidth;
+                    const lw = maxLogoW;
+                    const lh = lw * aspect;
+                    mctx.drawImage(customLogoImg, ox - lw / 2, oy - lh / 2 - (hasText ? 26 * scaleFactor : 0), lw, lh);
+                }
+
+                if (hasText) {
+                    const fontSize = Math.round(32 * scaleFactor);
+                    mctx.font = `800 ${fontSize}px 'Segoe UI', sans-serif`;
+                    mctx.textAlign = "center";
+                    mctx.textBaseline = "middle";
+                    mctx.fillStyle = getThemeColor(baseHue, 0, 95, 78, 0.96);
+                    mctx.shadowColor = getThemeColor(baseHue, 40, 95, 52, 0.9);
+                    mctx.shadowBlur = gfx.glow ? 22 : 0;
+                    mctx.fillText(state.djText.toUpperCase(), ox, oy + (hasLogo ? 42 * scaleFactor : 0));
+                }
+
+                mctx.restore();
+            }
+            const outputTarget=blackout?0:masterLevel;masterOutputCurrent+=(outputTarget-masterOutputCurrent)*0.12;
+            const outputLevel=Math.abs(outputTarget-masterOutputCurrent)<0.001?outputTarget:masterOutputCurrent;
+            if(outputLevel<0.999){mctx.save();mctx.globalCompositeOperation='source-over';mctx.globalAlpha=1-outputLevel;mctx.fillStyle='#000';mctx.fillRect(0,0,mw,mh);mctx.restore();}
+        }
+
+        // ================= 11. MAIN RENDER LOOP =================
+        let frameTimeSmooth = 4.0;
+
+        function animate(now) {
+    
+        requestAnimationFrame(animate);
+            const frameStart = performance.now();
+
+            // Advance Phase-Locked Beat Clock
+            const dt = Math.min(100, now - lastClockTick);
+            lastClockTick = now;
+            if (bpmSyncEnabled) {
+                const beatsPerMs = currentBPM / 60000;
+                const prevPhase = beatPhase;
+                beatPhase = (beatPhase + dt * beatsPerMs) % 1.0;
+                if (beatPhase < prevPhase) {
+                    beatPulse = 1.0;
+                    bpmBadge.classList.add('beat-flash');
+                    setTimeout(() => bpmBadge.classList.remove('beat-flash'), 90);
+                }
+            }
+            // In default mode, beatPulse is driven by detected audio onsets below.
+            beatPulse *= 0.88;
+
+            frames++;
+            if (now - lastTime >= 1000) {
+                const fps = frames;
+                fpsBadge.textContent = fps + " FPS";
+                hudFps.textContent = `FPS: ${fps}`;
+                const gpuPct = Math.min(99, Math.round((frameTimeSmooth / 16.67) * 100));
+                hudGpu.textContent = `GPU: ${frameTimeSmooth.toFixed(1)}ms (${gpuPct}%)`;
+                perfDot.style.background = fps >= 50 ? '#00ffcc' : (fps >= 30 ? '#ffcc00' : '#ff2a85');
+                frames = 0;
+                lastTime = now;
+            }
+
+            let bass = 0, mid = 0, treble = 0;
+            const isPlaying = activeSourceType !== 'none' && (activeSourceType !== 'file' || !player.paused);
+
+            if (analyser && dataArray && isPlaying) {
+                analyser.getByteFrequencyData(dataArray);
+                for (let i = 0; i < 12; i++) bass += dataArray[i];
+                bass = Math.min(255, (bass / 12) * state.sens);
+
+                for (let i = 12; i < 55; i++) mid += dataArray[i];
+                mid = Math.min(255, (mid / 43) * state.sens);
+
+                for (let i = 55; i < 120; i++) treble += dataArray[i];
+                treble = Math.min(255, (treble / 65) * state.sens);
+            }
+
+            updateStemProxies(bass,mid,treble,now);
+            setDmxBands(blackout?0:bass*masterLevel,blackout?0:mid*masterLevel,blackout?0:treble*masterLevel);
+            updateDmxUi(now);
+            const baseHue = (bass * 1.3 + now * 0.022) % 360;
+
+            // Render WebGL 2.0 Hardware Shader Layer + Instanced 3D Particles
+            if (gl && glProgram) {
+                gl.disable(gl.BLEND);
+                if (state.shaderBg) {
+                    gl.useProgram(glProgram);
+                    gl.bindVertexArray(bgQuadVao);
+                    gl.uniform1f(uTimeLoc, now * 0.001);
+                    gl.uniform2f(uResLoc, glCanvas.width, glCanvas.height);
+                    gl.uniform1f(uBassLoc, bass / 255);
+                    gl.uniform1f(uMidLoc, mid / 255);
+                    gl.uniform1f(uTrebleLoc, treble / 255);
+                    gl.uniform1f(uHueLoc, baseHue);
+                    gl.uniform1f(uBeatPulseLoc, beatPulse);
+                    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+                } else {
+                    gl.clearColor(0.012, 0.016, 0.039, 1.0);
+                    gl.clear(gl.COLOR_BUFFER_BIT);
+                }
+
+                // Audio-Reactive 3D Particle System Pass
+                if (state.particles3D && partProgram) {
+                    gl.enable(gl.BLEND);
+                    gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+                    gl.useProgram(partProgram);
+                    gl.bindVertexArray(partVao);
+                    gl.uniform1f(uPartTimeLoc, now * 0.001);
+                    gl.uniform2f(uPartResLoc, glCanvas.width, glCanvas.height);
+                    gl.uniform1f(uPartBassLoc, bass / 255);
+                    gl.uniform1f(uPartMidLoc, mid / 255);
+                    gl.uniform1f(uPartTrebleLoc, treble / 255);
+                    gl.uniform1f(uPartHueLoc, baseHue);
+                    gl.uniform1f(uPartSizeLoc, state.particleSize);
+                    gl.uniform1f(uPartReactLoc, state.particleReact);
+                    gl.uniform2f(uPartRotLoc, angleX, angleY);
+                    gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, state.particleCount);
+                    gl.disable(gl.BLEND);
+                }
+                if (customShaderEnabled && customShaderProgram) {
+                    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE);
+                    gl.useProgram(customShaderProgram); gl.bindVertexArray(customShaderVao);
+                    const loc=(n)=>gl.getUniformLocation(customShaderProgram,n);
+                    const t=loc('uTime'),r=loc('uResolution'),b=loc('uBass'),m=loc('uMid'),tr=loc('uTreble');
+                    if(t)gl.uniform1f(t,now*.001);if(r)gl.uniform2f(r,glCanvas.width,glCanvas.height);
+                    if(b)gl.uniform1f(b,bass/255);if(m)gl.uniform1f(m,mid/255);if(tr)gl.uniform1f(tr,treble/255);
+                    gl.drawArrays(gl.TRIANGLE_STRIP,0,4);gl.disable(gl.BLEND);
+                }
+                gl.bindVertexArray(null);
+            }
+
+            ctx.save();
+            ctx.scale(dpr, dpr);
+
+            // Fade trails smoothly without blocking WebGL2 layer
+            ctx.globalCompositeOperation = 'destination-out';
+            ctx.fillStyle = `rgba(0, 0, 0, ${state.trail})`;
+            ctx.fillRect(0, 0, width, height);
+            ctx.globalCompositeOperation = 'source-over';
+
+            // Spectral Flux Onset Detection for Auto-BPM & Beat Triggers
+            let avgEnergy = 0;
+            for (let i = 0; i < energyHistory.length; i++) avgEnergy += energyHistory[i];
+            avgEnergy /= energyHistory.length;
+            energyHistory[energyHistIdx] = bass;
+            energyHistIdx = (energyHistIdx + 1) % energyHistory.length;
+
+            // Adaptive onset gate: follows the track's changing loudness instead of
+            // requiring one fixed bass level, so quieter songs still trigger in time.
+            const bassRise = bass - lastBass;
+            const onsetThreshold = Math.max(62, avgEnergy * 1.16);
+            const isOnset = isPlaying && bass > onsetThreshold && bassRise > Math.max(7, avgEnergy * 0.055)
+                && (now - lastBeatTime > 230);
+            if (isOnset) {
+                beatCount++;
+                beatPulse = 1.0;
+                if (lastBeatTime > 0) {
+                    const interval = now - lastBeatTime;
+                    // Fold half/double-time detections into the normal dance tempo range.
+                    let detectedBpm = 60000 / interval;
+                    while (detectedBpm < 65) detectedBpm *= 2;
+                    while (detectedBpm > 195) detectedBpm /= 2;
+                    if (detectedBpm >= 65 && detectedBpm <= 195) {
+                        bpmHistory.push(detectedBpm);
+                        if (bpmHistory.length > 10) bpmHistory.shift();
+                        const sorted = [...bpmHistory].sort((a, b) => a - b);
+                        const median = sorted[Math.floor(sorted.length / 2)];
+                        // Keep the BPM display tracking the song; it drives the clock only
+                        // when the user explicitly enables BPM CLOCK SYNC.
+                        setMasterBPM(median);
+                    }
+                }
+                lastBeatTime = now;
+
+                shockwaves.push({ r: 115 * state.zoom, alpha: 0.85, hue: baseHue });
+                const sparkBurst = Math.round(16 * gfx.particleMult);
+                for (let i = 0; i < sparkBurst; i++) {
+                    const a = Math.random() * Math.PI * 2;
+                    const spd = (4 + Math.random() * 10) * state.zoom;
+                    sparks.push({ x: width / 2, y: height / 2, vx: Math.cos(a) * spd, vy: Math.sin(a) * spd, life: 1, hue: baseHue });
+                }
+
+                // Auto-Pilot / Preset Playlist Mode (Beat-Interval Driven)
+                if (state.autoDj && beatCount % state.autoInterval === 0) {
+                    if (presetPlaylistBank.length > 0) {
+                        const item = presetPlaylistBank[bankIdx % presetPlaylistBank.length];
+                        state.mode = item.mode;
+                        state.theme = item.theme;
+                        state.mirror = item.mirror;
+                        bankIdx++;
+                        mirrorBtn.textContent = "Kaleidoscope: " + mirrorModes[state.mirror];
+                        mirrorBtn.classList.toggle('active', state.mirror > 0);
+                    } else {
+                        state.mode = (state.mode + 1) % MODES.length;
+                        if (beatCount % (state.autoInterval * 2) === 0) {
+                            state.theme = (state.theme + 1) % THEMES.length;
+                        }
+                    }
+                    modeSelect.value = state.mode;
+                    themeSelect.value = state.theme;
+
+                    if (state.autoFxDrops) {
+                        const autoFxs = ['shock', 'warp', 'spin', 'sparks', 'zoom'];
+                        triggerFX(autoFxs[Math.floor(Math.random() * autoFxs.length)]);
+                    }
+                }
+            }
+            lastBass = bass;
+
+            manualFlash *= 0.85;
+            manualGlitch *= 0.85;
+            manualZoomPunch *= 0.88;
+            manualSpinBoost *= 0.9;
+
+            let sx = 0, sy = 0;
+            if ((state.shake && (bass > 215 || beatPulse > 0.78)) || manualGlitch > 2) {
+                const intensity = Math.max(bass > 215 ? 12 : beatPulse * 7, manualGlitch);
+                sx = (Math.random() - 0.5) * intensity;
+                sy = (Math.random() - 0.5) * intensity;
+                if (state.glitch || manualGlitch > 2) {
+                    ctx.save();
+                    ctx.globalCompositeOperation = 'lighter';
+                    ctx.fillStyle = 'rgba(255, 25, 110, 0.05)';
+                    ctx.fillRect(sx * 2.2, 0, width, height);
+                    ctx.fillStyle = 'rgba(0, 240, 255, 0.05)';
+                    ctx.fillRect(-sx * 2.2, 0, width, height);
+                    ctx.restore();
+                }
+            }
+
+            const cx = width / 2 + sx;
+            const cy = height / 2 + sy;
+            const zLevel = state.zoom + manualZoomPunch + beatPulse * 0.05;
+            const fov = 460 * zLevel;
+
+            if (state.stars) {
+                ctx.save();
+                ctx.globalCompositeOperation = gfx.glow ? 'lighter' : 'source-over';
+                const starSpd = 2.5 + (bass / 255) * 32;
+                for (let i = 0; i < stars.length; i++) {
+                    const st = stars[i];
+                    st.z -= starSpd;
+                    if (st.z <= 1) {
+                        st.z = 1600;
+                        st.x = (Math.random() - 0.5) * 2600;
+                        st.y = (Math.random() - 0.5) * 2600;
+                    }
+                    const k = (420 * zLevel) / st.z;
+                    const px = st.x * k + cx, py = st.y * k + cy;
+                    if (px >= 0 && px <= width && py >= 0 && py <= height) {
+                        const proximity = 1 - st.z / 1600;
+                        const sz = proximity * 3.6;
+                        ctx.fillStyle = getThemeColor(baseHue, st.hueShift, 80, 82, proximity * 0.85);
+                        ctx.beginPath(); ctx.arc(px, py, Math.max(0.8, sz), 0, Math.PI * 2); ctx.fill();
+                    }
+                }
+                ctx.restore();
+            }
+
+            if (state.lasers && bass > 175) {
+                ctx.save();
+                ctx.globalCompositeOperation = gfx.glow ? 'lighter' : 'source-over';
+                for (let i = 0; i < 6; i++) {
+                    const lAng = Math.sin(now * 0.002 + i) * 1.15 + (i % 2 === 0 ? Math.PI / 2 : -Math.PI / 2);
+                    const ox = (i % 2 === 0) ? 0 : width;
+                    const ex = ox + Math.cos(lAng) * width * 1.5;
+                    const ey = Math.abs(Math.sin(lAng)) * height * 1.5;
+                    const grad = ctx.createLinearGradient(ox, 0, ex, ey);
+                    grad.addColorStop(0, getThemeColor(baseHue, i * 40, 95, 65, 0.26));
+                    grad.addColorStop(1, 'rgba(0,0,0,0)');
+                    ctx.strokeStyle = grad;
+                    ctx.lineWidth = 4;
+                    ctx.beginPath(); ctx.moveTo(ox, 0); ctx.lineTo(ex, ey); ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            for (let i = shockwaves.length - 1; i >= 0; i--) {
+                const sw = shockwaves[i];
+                sw.r += 14 * zLevel; sw.alpha -= 0.025;
+                if (sw.alpha <= 0) { shockwaves.splice(i, 1); continue; }
+                ctx.save();
+                ctx.globalCompositeOperation = gfx.glow ? 'lighter' : 'source-over';
+                ctx.strokeStyle = getThemeColor(sw.hue, 0, 95, 64, sw.alpha * 0.8);
+                ctx.lineWidth = 2.6;
+                ctx.beginPath(); ctx.arc(cx, cy, sw.r, 0, Math.PI * 2); ctx.stroke();
+                ctx.restore();
+            }
+
+            for (let i = sparks.length - 1; i >= 0; i--) {
+                const sp = sparks[i];
+                sp.x += sp.vx; sp.y += sp.vy; sp.life -= 0.028;
+                if (sp.life <= 0) { sparks.splice(i, 1); continue; }
+                drawGlowOrb(sp.x, sp.y, 7, sp.hue, 0, 95, 72, sp.life * 0.85);
+            }
+
+            if (state.ring && state.mode !== 6 && state.mode !== 17 && state.mode !== 26) {
+                ctx.save();
+                ctx.globalCompositeOperation = gfx.glow ? 'lighter' : 'source-over';
+                const ringR = (230 + (bass / 255) * 35) * zLevel;
+                ctx.lineWidth = 2.4;
+                const barsCount = gfx.label === 'LOW' ? 48 : 72;
+                for (let i = 0; i < barsCount; i++) {
+                    const a = (i / barsCount) * Math.PI * 2 + now * 0.0005;
+                    const val = isPlaying ? Math.min(255, dataArray[i % 90] * state.sens) : 12;
+                    const bLen = ((val / 255) * 65) * zLevel;
+                    ctx.strokeStyle = getThemeColor(baseHue, i * 3, 95, 64, 0.7);
+                    ctx.beginPath();
+                    ctx.moveTo(cx + Math.cos(a) * ringR, cy + Math.sin(a) * ringR);
+                    ctx.lineTo(cx + Math.cos(a) * (ringR + bLen), cy + Math.sin(a) * (ringR + bLen));
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            if (!isDrag && state.autoCam) {
+                velY = velY * 0.94 + ((0.006 + (bass / 255) * 0.024) * state.spin + manualSpinBoost) * 0.06;
+                velX = velX * 0.94 + ((0.003 + (treble / 255) * 0.014) * state.spin) * 0.06;
+            } else if (!isDrag) {
+                velY *= 0.92; velX *= 0.92;
+            }
+            angleY += velY;
+            angleX += velX;
+
+            renderVisualMode(now, cx, cy, bass, mid, treble, baseHue, fov, isPlaying);
+            drawUserModel(now,bass,mid,treble,baseHue,cx,cy);
+
+            if (gfx.bloom) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'lighter';
+                ctx.globalAlpha = currentGfxKey === 'extreme' ? 0.16 : 0.09;
+                ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, -4, -4, width + 8, height + 8);
+                ctx.restore();
+            }
+
+            if (state.mirror > 0) {
+                ctx.save();
+                if (state.mirror >= 1) {
+                    ctx.translate(width, 0); ctx.scale(-1, 1);
+                    ctx.drawImage(canvas, 0, 0, canvas.width / 2, canvas.height, 0, 0, width / 2, height);
+                }
+                if (state.mirror >= 2) {
+                    ctx.setTransform(dpr, 0, 0, -dpr, 0, height * dpr);
+                    ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height / 2, 0, 0, width, height / 2);
+                }
+                if (state.mirror === 3) {
+                    ctx.globalAlpha = 0.32;
+                    ctx.setTransform(-dpr, 0, 0, -dpr, width * dpr, height * dpr);
+                    ctx.drawImage(canvas, 0, 0, canvas.width, canvas.height, 0, 0, width, height);
+                }
+                ctx.restore();
+            }
+
+            if ((state.strobe && bass > 225) || manualFlash > 0.05) {
+                ctx.fillStyle = `rgba(255, 255, 255, ${Math.max(state.strobe && bass > 225 ? 0.32 : 0, manualFlash)})`;
+                ctx.fillRect(0, 0, width, height);
+            }
+            if (state.invert) {
+                ctx.save();
+                ctx.globalCompositeOperation = 'difference';
+                ctx.fillStyle = '#ffffff';
+                ctx.fillRect(0, 0, width, height);
+                ctx.restore();
+            }
+
+            ctx.restore();
+
+            // Composite Unified Output (WebGL2 + Deck A + Deck B + Logo/Text Overlays)
+            compositeMasterFrame(baseHue, bass);
+
+            // Mirror Deck B + Logo/Text onto the visible screen canvas so main stage matches Projector Output 1:1
+            const mediaSrc = (deckBVideo && deckBVideo.readyState >= 2) ? deckBVideo : (deckBImage && deckBImage.complete ? deckBImage : null);
+            const hasLogo = customLogoImg && customLogoImg.complete && customLogoImg.naturalWidth > 0;
+            const hasText = state.djText.trim() !== "";
+            if ((mediaSrc && state.abMix > 0.01) || hasLogo || hasText) {
+                ctx.save();
+                ctx.setTransform(1, 0, 0, 1, 0, 0);
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+                // Draw only Deck A alpha + Deck B + Overlay over live WebGL2 glCanvas
+                const deckAAlpha = 1 - Math.max(0, (state.abMix - 0.5) * 1.3);
+                if (deckAAlpha > 0.01) {
+                    ctx.globalAlpha = deckAAlpha;
+                    ctx.drawImage(masterCanvas, 0, 0);
+                }
+                ctx.restore();
+            }
+
+            const frameElapsed = performance.now() - frameStart;
+            frameTimeSmooth = frameTimeSmooth * 0.92 + frameElapsed * 0.08;
+        }
+
+        // ================= 12. C-SYNC PRO LIVE STAGE EXTENSIONS =================
+        const $ = id => document.getElementById(id);
+        const openModal = id => { $(id).classList.add('open'); $(id).setAttribute('aria-hidden','false'); };
+        const closeModal = id => { $(id).classList.remove('open'); $(id).setAttribute('aria-hidden','true'); };
+        document.querySelectorAll('[data-close]').forEach(b=>b.addEventListener('click',()=>closeModal(b.dataset.close)));
+        $('glslOpenBtn').onclick=()=>openModal('glslModal');
+        $('helpOpenBtn').onclick=()=>openModal('helpModal');
+        document.querySelectorAll('.pro-modal').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)closeModal(m.id)}));
+        $('mapCalBtn').onclick=()=>{if(projectorWin&&!projectorWin.closed&&projectorWin.CSYNC_CALIBRATE)projectorWin.CSYNC_CALIBRATE();else statusEl.textContent='Launch the projector output first, then calibrate.'};
+
+        // Blackout is a master compositor operation; all decks, overlays, recording and projector share it.
+        let masterLevel=1, masterOutputCurrent=1, blackout=false;
+        $('masterFader').addEventListener('input',e=>{masterLevel=+e.target.value;if(masterLevel>0)blackout=false;$('blackoutBtn').classList.toggle('active',blackout)});
+        function setBlackout(on){blackout=on; $('blackoutBtn').classList.toggle('active',on); $('blackoutBtn').textContent=on?'BLACKOUT ACTIVE [B]':'BLACKOUT [B]';}
+        $('blackoutBtn').onclick=()=>setBlackout(!blackout);
+        function panicReset(){
+            state.strobe=false;state.invert=false;state.glitch=false;state.shake=false;state.lasers=false;
+            ['strobeBtn','invertBtn','glitchBtn','shakeBtn','laserBtn'].forEach(id=>{const b=$(id);b.classList.remove('active');});
+            $('strobeBtn').textContent='Auto Strobe: OFF';$('invertBtn').textContent='Invert Colors: OFF';
+            $('glitchBtn').textContent='Chromatic Split: OFF';$('shakeBtn').textContent='Bass Impact: OFF';$('laserBtn').textContent='Volumetric Beams: OFF';
+            manualFlash=manualGlitch=manualZoomPunch=manualSpinBoost=0;
+            shockwaves.length=0;sparks.length=0;setBlackout(false);masterLevel=1;$('masterFader').value=1;
+            dmxChannels.fill(0);sendDmxFrame(true);
+            statusEl.textContent='PANIC RESET · FX cleared · output restored to safe baseline';
+        }
+        $('panicBtn').onclick=panicReset;
+
+        // GLSL user programs compile off to the side. A failed compile never replaces the active program.
+        let customShaderProgram=null, customShaderVao=null, customShaderEnabled=false, customShaderLastError='';
+        const customVs=`#version 300 es
+        in vec2 aPos; out vec2 vUv; void main(){vUv=aPos*.5+.5;gl_Position=vec4(aPos,0.,1.);}`;
+        function compileStage(type,src){
+            const sh=gl.createShader(type);gl.shaderSource(sh,src);gl.compileShader(sh);
+            if(!gl.getShaderParameter(sh,gl.COMPILE_STATUS)){const msg=gl.getShaderInfoLog(sh)||'Shader compile failed';gl.deleteShader(sh);throw new Error(msg)}
+            return sh;
+        }
+        function compileCustomShader(){
+            if(!gl){$('glslStatus').textContent='WebGL2 unavailable';return}
+            let fs=$('glslSource').value.trim();
+            if(!fs.startsWith('#version'))fs='#version 300 es\n'+fs;
+            try{
+                const vs=compileStage(gl.VERTEX_SHADER,customVs),frag=compileStage(gl.FRAGMENT_SHADER,fs),prog=gl.createProgram();
+                gl.attachShader(prog,vs);gl.attachShader(prog,frag);gl.bindAttribLocation(prog,0,'aPos');gl.linkProgram(prog);
+                gl.deleteShader(vs);gl.deleteShader(frag);
+                if(!gl.getProgramParameter(prog,gl.LINK_STATUS)){const msg=gl.getProgramInfoLog(prog)||'Program link failed';gl.deleteProgram(prog);throw new Error(msg)}
+                const vao=gl.createVertexArray(),buf=gl.createBuffer();gl.bindVertexArray(vao);gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+                gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+                const loc=gl.getAttribLocation(prog,'aPos');if(loc>=0){gl.enableVertexAttribArray(loc);gl.vertexAttribPointer(loc,2,gl.FLOAT,false,0,0)}
+                gl.bindVertexArray(null);
+                if(customShaderProgram)gl.deleteProgram(customShaderProgram);if(customShaderVao)gl.deleteVertexArray(customShaderVao);
+                customShaderProgram=prog;customShaderVao=vao;customShaderEnabled=true;
+                $('glslStatus').textContent='COMPILED · custom shader live';$('glslStatus').style.color='#00ffcc';
+            }catch(err){$('glslStatus').textContent='ERROR · '+String(err.message).slice(0,180);$('glslStatus').style.color='#ff7898';}
+        }
+        $('glslApplyBtn').onclick=compileCustomShader;
+        $('glslDisableBtn').onclick=()=>{customShaderEnabled=false;$('glslStatus').textContent='Custom shader disabled · base engine active';};
+
+        // Custom model loader: OBJ plus GLB and self-contained glTF (embedded data URI buffers).
+        let userModel=null,modelAngle=0,modelWire=true;
+        function parseOBJ(text){
+            const verts=[],edges=new Set();
+            for(const line of text.split(/\r?\n/)){const p=line.trim().split(/\s+/);if(p[0]==='v'&&p.length>=4)verts.push([+p[1],+p[2],+p[3]]);
+                if(p[0]==='f'&&p.length>=4){const ids=p.slice(1).map(v=>parseInt(v.split('/')[0],10)-1);for(let i=0;i<ids.length;i++){const a=ids[i],b=ids[(i+1)%ids.length];if(a>=0&&b>=0)edges.add(a<b?a+','+b:b+','+a)}}}
+            return {verts,edges:[...edges].map(e=>e.split(',').map(Number))};
+        }
+        async function parseGLTFFile(file){
+            let json,bin=null;
+            if(file.name.toLowerCase().endsWith('.glb')){
+                const buf=await file.arrayBuffer(),dv=new DataView(buf);if(dv.getUint32(0,true)!==0x46546c67)throw Error('Invalid GLB header');
+                let off=12;while(off+8<=buf.byteLength){const len=dv.getUint32(off,true),type=dv.getUint32(off+4,true);off+=8;
+                    if(type===0x4e4f534a)json=JSON.parse(new TextDecoder().decode(buf.slice(off,off+len)).replace(/\0+$/,''));else if(type===0x004e4942)bin=buf.slice(off,off+len);off+=len;}
+            }else{
+                json=JSON.parse(await file.text());
+                const uri=json.buffers?.[0]?.uri;if(uri?.startsWith('data:')){const raw=atob(uri.split(',')[1]);bin=Uint8Array.from(raw,c=>c.charCodeAt(0)).buffer}
+                else if(uri)throw Error('External .gltf buffers are not bundled. Use GLB or embed buffers as data URI.');
+            }
+            if(!json||!bin)throw Error('No embedded glTF buffer found. Export as GLB for portable loading.');
+            const prim=json.meshes?.[0]?.primitives?.[0];if(!prim)throw Error('No mesh primitive found');
+            const acc=json.accessors[prim.attributes.POSITION],view=json.bufferViews[acc.bufferView],stride=view.byteStride||12;
+            const dv=new DataView(bin),verts=[];for(let i=0;i<acc.count;i++){const o=(view.byteOffset||0)+(acc.byteOffset||0)+i*stride;verts.push([dv.getFloat32(o,true),dv.getFloat32(o+4,true),dv.getFloat32(o+8,true)])}
+            let idx=[];if(prim.indices!==undefined){const a=json.accessors[prim.indices],v=json.bufferViews[a.bufferView],off=(v.byteOffset||0)+(a.byteOffset||0),type=a.componentType;for(let i=0;i<a.count;i++){const o=off+i*(type===5123?2:type===5125?4:1);idx.push(type===5123?dv.getUint16(o,true):type===5125?dv.getUint32(o,true):dv.getUint8(o))}}
+            else idx=verts.map((_,i)=>i);
+            const edges=new Set();for(let i=0;i+2<idx.length;i+=3){const t=[idx[i],idx[i+1],idx[i+2]];[[t[0],t[1]],[t[1],t[2]],[t[2],t[0]]].forEach(([a,b])=>edges.add(a<b?a+','+b:b+','+a))}
+            return {verts,edges:[...edges].map(e=>e.split(',').map(Number))};
+        }
+        $('modelFile').addEventListener('change',async e=>{
+            const f=e.target.files[0];if(!f)return;
+            try{const ext=f.name.toLowerCase().split('.').pop();const m=ext==='obj'?parseOBJ(await f.text()):await parseGLTFFile(f);
+                if(!m.verts.length||m.verts.length>150000)throw Error('Model has no vertices or exceeds 150k vertex safety limit');
+                const valid=m.edges.filter(([a,b])=>m.verts[a]&&m.verts[b]);if(valid.length>300000)throw Error('Model edge limit exceeded');
+                const mins=[Infinity,Infinity,Infinity],maxs=[-Infinity,-Infinity,-Infinity];
+                for(const v of m.verts)for(let k=0;k<3;k++){mins[k]=Math.min(mins[k],v[k]);maxs[k]=Math.max(maxs[k],v[k]);}
+                const center=mins.map((v,k)=>(v+maxs[k])/2),scale=2/Math.max(...maxs.map((v,k)=>maxs[k]-mins[k]),.0001);
+                m.verts=m.verts.map(v=>v.map((x,k)=>(x-center[k])*scale));m.edges=valid;userModel=m;statusEl.textContent=`Model loaded: ${f.name} · ${m.verts.length} vertices`;
+            }catch(err){statusEl.textContent='Model load failed: '+err.message;console.warn('C-SYNC model loader',err)}
+        });
+        $('modelClearBtn').onclick=()=>{userModel=null;$('modelFile').value='';statusEl.textContent='Custom model removed'};
+        $('modelWireBtn').onclick=()=>{modelWire=!modelWire;$('modelWireBtn').textContent='Wireframe: '+(modelWire?'ON':'OFF');$('modelWireBtn').classList.toggle('active',modelWire)};
+        function drawUserModel(now,bass,mid,treble,hue,cx,cy){
+            if(!userModel||!ctx)return;modelAngle+=.004+(bass/255)*.018;
+            const c=Math.cos(modelAngle),s=Math.sin(modelAngle),pts=userModel.verts;
+            const projected=pts.map(v=>{const x=v[0]*c-v[2]*s,y=v[1],z=v[0]*s+v[2]*c+3.2;
+                const k=240/Math.max(.25,z);return [cx+x*k,cy-y*k,z]});
+            ctx.save();ctx.globalCompositeOperation='lighter';ctx.strokeStyle=`hsla(${hue},95%,68%,${.35+mid/420})`;
+            ctx.shadowColor=`hsl(${hue},100%,60%)`;ctx.shadowBlur=10+treble*.12;ctx.lineWidth=1;
+            if(modelWire){
+                for(const [a,b] of userModel.edges){const p=projected[a],q=projected[b];if(!p||!q)continue;ctx.globalAlpha=Math.max(.12,Math.min(.95,1-(p[2]+q[2])*.06));
+                    ctx.beginPath();ctx.moveTo(p[0],p[1]);ctx.lineTo(q[0],q[1]);ctx.stroke()}
+            }else{
+                ctx.fillStyle=`hsla(${hue},100%,72%,.7)`;
+                for(let i=0;i<projected.length;i+=2){const p=projected[i];ctx.globalAlpha=.65;ctx.fillRect(p[0],p[1],2.2,2.2)}
+            }
+            ctx.restore();
+        }
+
+        // DMX: 512-channel monitor + opt-in Web Serial raw stream. Most adapters require a dedicated
+        // firmware DMX BREAK/MAB implementation; this sends framed channel bytes only and is not universal DMX.
+        const dmxChannels=new Uint8Array(513);let dmxPort=null,dmxWriter=null,dmxTimer=0,lastDmxUi=0;
+        function setDmxBands(bass,mid,treble){
+            dmxChannels[1]=Math.min(255,Math.round(bass));dmxChannels[2]=Math.min(255,Math.round(bass*.9));
+            dmxChannels[3]=Math.min(255,Math.round(mid));dmxChannels[4]=Math.min(90,Math.round(mid*.35));
+            dmxChannels[5]=Math.min(255,Math.round(treble));dmxChannels[6]=127;dmxChannels[7]=127;
+        }
+        async function connectDMX(){
+            if(!('serial' in navigator)){statusEl.textContent='WebSerial unavailable. Use Chrome/Edge over HTTPS or localhost.';return}
+            try{
+                dmxPort=await navigator.serial.requestPort();await dmxPort.open({baudRate:250000,dataBits:8,stopBits:2,parity:'none'});
+                dmxWriter=dmxPort.writable.getWriter();$('dmxConnectBtn').textContent='DMX Serial: ON (RAW)';
+                $('dmxConnectBtn').classList.add('active');statusEl.textContent='Serial open · raw channel stream only; interface must generate DMX BREAK/MAB';
+                if(dmxTimer)clearInterval(dmxTimer);dmxTimer=setInterval(()=>sendDmxFrame(false),40);
+            }catch(err){statusEl.textContent='DMX serial connect failed: '+err.message;try{if(dmxPort?.readable)await dmxPort.close()}catch{}dmxPort=null;dmxWriter=null}
+        }
+        async function sendDmxFrame(forceBlack){
+            if(forceBlack)dmxChannels.fill(0);
+            if(!dmxWriter)return;
+            try{await dmxWriter.write(dmxChannels)}catch(err){statusEl.textContent='DMX write error: '+err.message}
+        }
+        $('dmxConnectBtn').onclick=async()=>{if(dmxPort){try{clearInterval(dmxTimer);dmxChannels.fill(0);await sendDmxFrame(true);dmxWriter?.releaseLock();await dmxPort.close()}catch{}dmxPort=null;dmxWriter=null;$('dmxConnectBtn').textContent='DMX Serial: OFF';$('dmxConnectBtn').classList.remove('active')}else await connectDMX()};
+
+        // Spectral envelopes are useful trigger proxies, not source separation / AI stem isolation.
+        let kickEnv=0,snareEnv=0,leadEnv=0,prevMid=0,prevBass=0,lastStemUi=0;
+        function updateStemProxies(bass,mid,treble,now){
+            const attack=(old,v,a,d)=>old+(v-old)*(v>old?a:d);
+            const kick= Math.max(0,(bass-80)/175),snare=Math.max(0,(mid-Math.max(70,prevMid*.88))/150);
+            const lead=Math.max(0,(mid*.7+treble*.55-60)/190);
+            kickEnv=attack(kickEnv,kick,.55,.13);snareEnv=attack(snareEnv,snare,.7,.18);leadEnv=attack(leadEnv,lead,.22,.08);
+            if(snareEnv>.78&&now-lastSnareTrigger>180){manualFlash=Math.max(manualFlash,.18);lastSnareTrigger=now}
+            if(kickEnv>.8)manualZoomPunch=Math.max(manualZoomPunch,.035);
+            prevMid=mid;prevBass=bass;
+            if(now-lastStemUi>120){$('stemReadout').textContent=`KICK ${Math.round(kickEnv*100)} · SNARE ${Math.round(snareEnv*100)} · LEAD ${Math.round(leadEnv*100)}`;lastStemUi=now}
+        }
+        let lastSnareTrigger=0;
+        function updateDmxUi(now){
+            if(now-lastDmxUi<180)return;lastDmxUi=now;
+            $('dmxReadout').textContent=`${dmxWriter?'SERIAL RAW':'SIMULATION'} · CH1 ${String(dmxChannels[1]).padStart(3,'0')} · CH3 ${String(dmxChannels[3]).padStart(3,'0')} · CH5 ${String(dmxChannels[5]).padStart(3,'0')}`;
+        }
+
+        // Projector calibration is isolated to the output window; no extra work in the render hot path.
+        window.addEventListener('beforeunload',()=>{try{clearInterval(dmxTimer);dmxChannels.fill(0);sendDmxFrame(true);dmxWriter?.releaseLock();}catch{}});
+
+
+
+        // ================= 13. PERFORMANCE WORKFLOW UPGRADES =================
+        // Offline tempo estimation: energy-envelope onset autocorrelation. This is an estimate,
+        // not source separation or a claim of perfect musical beat-grid detection.
+        const analysisStatus = $('analysisStatus');
+        $('analyzeSongBtn').onclick = async () => {
+            const file = playlist[trackIdx];
+            if (!file) { analysisStatus.textContent = 'Load a local audio track first.'; return; }
+            const btn = $('analyzeSongBtn'); btn.disabled = true; btn.textContent = 'ANALYZING…';
+            try {
+                const AC = window.AudioContext || window.webkitAudioContext;
+                const ac = new AC();
+                const decoded = await ac.decodeAudioData(await file.arrayBuffer());
+                const channel = decoded.getChannelData(0);
+                const hop = 512, env = [];
+                for (let i=0;i<channel.length;i+=hop) {
+                    let sum=0, end=Math.min(channel.length,i+hop);
+                    for(let j=i;j<end;j+=2) sum += channel[j]*channel[j];
+                    env.push(Math.sqrt(sum/Math.max(1,Math.ceil((end-i)/2))));
+                }
+                const rate = decoded.sampleRate/hop;
+                const minLag=Math.max(1,Math.floor(rate*60/195)), maxLag=Math.min(env.length-2,Math.ceil(rate*60/65));
+                let bestLag=0,best=-Infinity;
+                const mean=env.reduce((a,b)=>a+b,0)/Math.max(1,env.length);
+                const novelty=env.map((v,i)=>Math.max(0,v-(i?env[i-1]:v)));
+                for(let lag=minLag;lag<=maxLag;lag++){
+                    let score=0; for(let i=lag;i<novelty.length;i++) score+=novelty[i]*novelty[i-lag];
+                    if(score>best){best=score;bestLag=lag;}
+                }
+                let bpm=bestLag?Math.round(60*rate/bestLag):0;
+                if(bpm>0){while(bpm<80)bpm*=2;while(bpm>175)bpm/=2;bpm=Math.round(bpm);setMasterBPM(Math.max(65,Math.min(195,bpm)));$('analysisBpm').textContent=`BPM: ${bpm}`;analysisStatus.textContent=`Analysis complete for ${file.name}. Tempo estimate applied to the master BPM control.`;}
+                else analysisStatus.textContent='Could not find a stable tempo. Use TAP TEMPO or adjust BPM manually.';
+                await ac.close();
+            } catch(err) { analysisStatus.textContent='Analysis failed: '+err.message; }
+            finally { btn.disabled=false; btn.textContent='ANALYZE LOADED TRACK'; }
+        };
+
+        let macroEvents=[],macroRecording=false,macroStart=0,macroTimers=[];
+        const macroStatus=$('macroStatus');
+        $('macroRecordBtn').onclick=()=>{
+            macroRecording=!macroRecording;
+            if(macroRecording){macroEvents=[];macroStart=performance.now();$('macroRecordBtn').textContent='■ STOP RECORDING';$('macroRecordBtn').classList.add('active');macroStatus.textContent='Recording control changes…';}
+            else{$('macroRecordBtn').textContent='● RECORD MACRO';$('macroRecordBtn').classList.remove('active');macroStatus.textContent=`Captured ${macroEvents.length} control events.`;}
+        };
+        document.addEventListener('input',e=>{
+            if(!macroRecording||!e.target.matches('[data-midi-id]'))return;
+            macroEvents.push({t:performance.now()-macroStart,id:e.target.dataset.midiId,type:'input',value:e.target.value});
+        },true);
+        document.addEventListener('change',e=>{
+            if(!macroRecording||!e.target.matches('[data-midi-id]'))return;
+            macroEvents.push({t:performance.now()-macroStart,id:e.target.dataset.midiId,type:'change',value:e.target.value});
+        },true);
+        document.addEventListener('click',e=>{
+            if(!macroRecording)return;const el=e.target.closest('[data-midi-id]');
+            if(el&&el.tagName==='BUTTON')macroEvents.push({t:performance.now()-macroStart,id:el.dataset.midiId,type:'click'});
+        },true);
+        $('macroPlayBtn').onclick=()=>{
+            if(!macroEvents.length){macroStatus.textContent='No macro recorded yet.';return;}
+            macroTimers.forEach(clearTimeout);macroTimers=[];
+            macroEvents.forEach(ev=>macroTimers.push(setTimeout(()=>{
+                const el=document.querySelector(`[data-midi-id="${CSS.escape(ev.id)}"]`);if(!el)return;
+                if(ev.type==='click')el.click();else{el.value=ev.value;el.dispatchEvent(new Event(ev.type,{bubbles:true}));}
+            },ev.t)));
+            macroStatus.textContent=`Playing ${macroEvents.length} recorded events.`;
+        };
+        $('macroClearBtn').onclick=()=>{macroEvents=[];macroTimers.forEach(clearTimeout);macroTimers=[];macroStatus.textContent='Macro cleared.';};
+        $('performanceMode').onchange=e=>{
+            const automatic=e.target.value==='automatic';
+            if(state.autoDj!==automatic){$('autoDjBtn').click();}
+            macroStatus.textContent=automatic?'Automatic show mode enabled. Auto-Pilot is active.':'Manual mode enabled. Auto-Pilot is inactive.';
+        };
+
+        let timelineActive=false,timelineTimer=0,timelineBeatCount=0;
+        $('timelineBtn').onclick=()=>{
+            timelineActive=!timelineActive;
+            $('timelineBtn').textContent=timelineActive?'STOP TIMELINE':'START TIMELINE';
+            $('timelineBtn').classList.toggle('active',timelineActive);
+            if(timelineTimer)clearInterval(timelineTimer);
+            if(timelineActive){
+                const interval=60000/Math.max(65,currentBPM);
+                timelineTimer=setInterval(()=>{
+                    if(blackout)return;
+                    timelineBeatCount++;
+                    const every=+$('timelineBeats').value;
+                    if(timelineBeatCount%every===0){state.mode=(state.mode+1)%MODES.length;modeSelect.value=state.mode;}
+                },interval);
+                $('timelineStatus').textContent=`Timeline running · scene advances every ${$('timelineBeats').value} beats at ${currentBPM} BPM.`;
+            }else{$('timelineStatus').textContent='Timeline stopped.';}
+        };
+        $('timelineBeats').onchange=()=>{if(timelineActive){$('timelineBtn').click();$('timelineBtn').click();}};
+
+        function workspaceSnapshot(){
+            return {leftTab:document.querySelector('[data-rack="left"] .tab-btn.active')?.dataset.tab||'left-audio',
+                rightTab:document.querySelector('[data-rack="right"] .tab-btn.active')?.dataset.tab||'right-fx',
+                leftHidden:$('leftRack').classList.contains('hidden-ui'),rightHidden:$('rightRack').classList.contains('hidden-ui')};
+        }
+        $('saveWorkspaceBtn').onclick=()=>{localStorage.setItem('csync_pro_workspace',JSON.stringify(workspaceSnapshot()));statusEl.textContent='Workspace layout saved.';};
+        $('loadWorkspaceBtn').onclick=()=>{
+            try{const w=JSON.parse(localStorage.getItem('csync_pro_workspace')||'null');if(!w)throw Error('No saved workspace');
+                document.querySelector(`[data-tab="${w.leftTab}"]`)?.click();document.querySelector(`[data-tab="${w.rightTab}"]`)?.click();
+                $('leftRack').classList.toggle('hidden-ui',!!w.leftHidden);$('rightRack').classList.toggle('hidden-ui',!!w.rightHidden);
+                $('showUiBtn').style.display=(w.leftHidden&&w.rightHidden)?'block':'none';statusEl.textContent='Workspace restored.';
+            }catch(err){statusEl.textContent=err.message;}
+        };
+
+        // Ensure analysis and timeline timers are released when the page closes.
+        window.addEventListener('beforeunload',()=>{if(timelineTimer)clearInterval(timelineTimer);macroTimers.forEach(clearTimeout);});
+
+        requestAnimationFrame(animate);
+    </script>
+</body>
+</html>
